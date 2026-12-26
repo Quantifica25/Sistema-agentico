@@ -10,7 +10,7 @@
   const dati = {
     profili: Object.fromEntries(L.RUOLI.map(({ id }) => [id, { nome: nomi[id], avatar: `${id}.png` }])),
     avatar: L.RUOLI.map(({ id }) => `${id}.png`),
-    installati: ["product-manager", "architect", "reviewer"],
+    installati: ["product-manager", "architect", "reviewer", "devops", "project-manager"],
     voci: [
       voce(12, "Esporta l'elenco clienti in CSV", ["piano-da-approvare"], 18),
       voce(14, "Avvisa quando un pagamento non va a buon fine", ["requisiti-da-rivedere"], 42),

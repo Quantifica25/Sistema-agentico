@@ -13,8 +13,8 @@
     { id: "qa", ruolo: "QA", compito: "Scrive i test prima del codice" },
     { id: "developer", ruolo: "Developer", compito: "Scrive il codice finché i test passano" },
     { id: "reviewer", ruolo: "Reviewer", compito: "Controlla la pull request e segnala i problemi", etichetta: "agente-rivedi", su: "pr" },
-    { id: "devops", ruolo: "DevOps", compito: "Pubblica la versione approvata", automazione: true },
-    { id: "project-manager", ruolo: "Project Manager", compito: "Tiene in ordine il flusso e segna i progressi", automazione: true },
+    { id: "devops", ruolo: "DevOps", compito: "Verifica che la pull request si possa rilasciare", etichetta: "agente-rilascio", su: "pr" },
+    { id: "project-manager", ruolo: "Project Manager", compito: "Dice a che punto è il lavoro e che cosa lo blocca", etichetta: "agente-coordina", su: "issue" },
   ];
 
   const CARTELLA = ".github/agenti/";
@@ -55,30 +55,31 @@
   }
 
   /* Dice a che punto è una issue o una pull request, chi deve muoversi
-     e quale agente si può avviare. GitHub toglie l'etichetta di avvio appena
+     e quali agenti si possono avviare. GitHub toglie l'etichetta di avvio appena
      l'agente parte: da quel momento lo si riconosce dall'esecuzione aperta,
      se il suo nome finisce con il numero, come "Architect #12". */
   function tappa(voce, esecuzioni = []) {
     const ha = (e) => voce.etichette.includes(e);
-    const attivo = RUOLI.find((r) => r.su === (voce.pr ? "pr" : "issue") &&
-      esecuzioni.some((e) => e.workflow === percorsoWorkflow(r.id) && e.stato !== "completed" && numeroDi(e) === voce.numero));
-    if (attivo) return { dove: attivo.id, tocca: "agente", testo: "In corso" };
+    const adatti = RUOLI.filter((r) => r.su === (voce.pr ? "pr" : "issue"));
+    const attivo = adatti.find((r) => esecuzioni.some((e) => e.workflow === percorsoWorkflow(r.id) && e.stato !== "completed" && numeroDi(e) === voce.numero));
+    if (attivo) return { dove: attivo.id, tocca: "agente", testo: "In corso", avvia: [] };
+    const richiesto = adatti.find((r) => ha(r.etichetta));
+    if (richiesto) return { dove: richiesto.id, tocca: "agente", testo: "Avvio richiesto", avvia: [] };
+    const persona = (dove, testo, ...avvia) => ({ dove, tocca: "persona", testo, avvia });
     if (voce.pr) {
-      if (ha("agente-rivedi")) return { dove: "reviewer", tocca: "agente", testo: "Revisione richiesta" };
-      if (voce.bozza) return { dove: "reviewer", tocca: "persona", testo: "Bozza da completare", avvia: "reviewer" };
-      return { dove: "merge", tocca: "persona", testo: "Controlla la pull request e decidi il merge", avvia: "reviewer" };
+      return voce.bozza
+        ? persona("reviewer", "Bozza da completare", "reviewer")
+        : persona("merge", "Controlla la pull request e decidi il merge", "reviewer", "devops");
     }
-    if (ha("agente-progetta")) return { dove: "architect", tocca: "agente", testo: "Piano tecnico richiesto" };
-    if (ha("agente-requisiti")) return { dove: "product-manager", tocca: "agente", testo: "Requisiti richiesti" };
-    if (ha("piano-da-approvare")) return { dove: "piano", tocca: "persona", testo: "Leggi il piano tecnico e decidi se va bene" };
-    if (ha("requisiti-da-rivedere")) return { dove: "requisiti", tocca: "persona", testo: "Leggi i requisiti, poi fai partire il piano", avvia: "architect" };
-    return { dove: "inizio", tocca: "persona", testo: "Richiesta nuova", avvia: "product-manager" };
+    if (ha("piano-da-approvare")) return persona("piano", "Leggi il piano tecnico e decidi se va bene", "project-manager");
+    if (ha("requisiti-da-rivedere")) return persona("requisiti", "Leggi i requisiti, poi fai partire il piano", "architect", "project-manager");
+    return persona("inizio", "Richiesta nuova", "product-manager");
   }
 
   /* `esecuzioni` va dalla più recente alla meno recente. Le esecuzioni saltate
      nascono dalle etichette che non riguardano l'agente e non contano. */
-  function statoAgente(ruolo, esecuzioni, installato) {
-    if (!installato) return { stato: "assente", testo: ruolo.automazione ? "Automazione da creare" : "Non ancora attivo" };
+  function statoAgente(esecuzioni, installato) {
+    if (!installato) return { stato: "assente", testo: "Non ancora attivo" };
     const ultima = esecuzioni.find((e) => e.conclusione !== "skipped");
     if (!ultima) return { stato: "attesa", testo: "Pronto, mai avviato" };
     if (ultima.stato !== "completed") return { stato: "lavoro", testo: "Al lavoro", ultima };

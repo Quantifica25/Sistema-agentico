@@ -6,7 +6,7 @@
   const fonte = esempio ? window.FonteEsempio : window.FonteGitHub;
   const COSTO = "Può costare fino a 3 $: 2 $ per l'agente e 1 $ per il controllo di sicurezza.";
   const VARCHI = { requisiti: "Requisiti", piano: "Piano", merge: "Merge" };
-  const DOPO = { "product-manager": "requisiti", architect: "piano", reviewer: "merge" };
+  const DOPO = { "product-manager": "requisiti", architect: "piano", devops: "merge" };
   let dati = null;
   let inCorso = false;
 
@@ -44,7 +44,7 @@
     return f.format(-Math.round(minuti / 1440), "day");
   }
 
-  const statoDi = (r) => L.statoAgente(r, dati.esecuzioni.filter((e) => e.workflow === L.percorsoWorkflow(r.id)), dati.installati.includes(r.id));
+  const statoDi = (r) => L.statoAgente(dati.esecuzioni.filter((e) => e.workflow === L.percorsoWorkflow(r.id)), dati.installati.includes(r.id));
 
   function schedaAgente(r) {
     const s = statoDi(r);
@@ -78,7 +78,7 @@
     });
     $("linea").replaceChildren(...linea);
     const pm = L.RUOLI.find((r) => r.id === "project-manager");
-    $("coordina").replaceChildren(schedaAgente(pm), el("p", {}, `${pm.compito}, lungo tutta la linea.`));
+    $("coordina").replaceChildren(schedaAgente(pm), el("p", {}, `${pm.compito}, su tutta la linea.`));
 
     const mie = voci.filter((v) => v.tappa.tocca === "persona");
     const loro = voci.filter((v) => v.tappa.tocca === "agente");
@@ -92,15 +92,16 @@
   }
 
   function rigaDecisione(v) {
-    const r = v.tappa.avvia && L.RUOLI.find((x) => x.id === v.tappa.avvia);
-    const pronto = r && dati.installati.includes(r.id);
+    const agenti = v.tappa.avvia.map((id) => L.RUOLI.find((r) => r.id === id));
     return el("li", {},
       el("div", {}, titolo(v), el("p", {}, `${v.tappa.testo}. Aggiornata ${quando(v.aggiornata)}.`)),
-      r && (statoDi(r).stato === "lavoro"
-        ? el("span", { class: "nota" }, `${nomeDi(r)} è già al lavoro`)
-        : pronto
-        ? el("button", { type: "button", onclick: () => apriAvvio(r, v) }, ritrattoDi(r), `Avvia ${nomeDi(r)}`)
-        : el("span", { class: "nota" }, `${r.ruolo} non è ancora attivo`)));
+      el("span", { class: "azioni" }, ...agenti.map((r) => {
+        if (!dati.installati.includes(r.id)) return el("span", { class: "nota" }, `${r.ruolo} non è ancora attivo`);
+        // Se il numero manca, l'esecuzione potrebbe riguardare proprio questa voce.
+        const incerta = dati.esecuzioni.some((e) => e.workflow === L.percorsoWorkflow(r.id) && e.stato !== "completed" && !L.numeroDi(e));
+        if (incerta) return el("span", { class: "nota" }, `${nomeDi(r)} è già al lavoro`);
+        return el("button", { type: "button", onclick: () => apriAvvio(r, v) }, ritrattoDi(r), `Avvia ${nomeDi(r)}`);
+      })));
   }
 
   function rigaLavoro(v) {
