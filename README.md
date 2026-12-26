@@ -1,2 +1,30 @@
 # Sistema-agentico
 adottare un'architettura multi-agente basata su ruoli specializzati e orchestrata tramite una pipeline CI/CD con punti di controllo umani
+
+
+## Come funziona
+
+Una issue diventa un piano, poi una pull request controllata. Una persona approva il piano, il merge e il rilascio. Oggi sono disponibili i primi due agenti; Tester e Developer arriveranno dopo.
+
+| Agente | Come si avvia | Che cosa produce |
+| --- | --- | --- |
+| Planner | Etichetta `agente-pianifica` su una issue | Un commento con il piano e l'etichetta `piano-da-approvare` |
+| Reviewer | Etichetta `agente-rivedi` su una pull request | Una review con l'esito e commenti sulle righe |
+
+Solo gli amministratori del repository possono avviare gli agenti. Per ripetere un'esecuzione basta riapplicare l'etichetta. Ogni esecuzione ha un tetto di 2 $ per l'agente e di 1 $ per il controllo di sicurezza sui suoi output.
+
+## Prima configurazione
+
+1. Crea una chiave API nella [Console di Claude](https://platform.claude.com) e salvala in **Settings > Secrets and variables > Actions** con il nome `ANTHROPIC_API_KEY`. L'abbonamento Claude non è supportato.
+2. Crea le etichette `agente-pianifica` e `agente-rivedi`.
+3. Proteggi il branch `main`: richiedi una pull request e il controllo `Agenti compilati`.
+
+## Modificare un agente
+
+Modifica il file `.md` in `.github/workflows/`, poi ricompila con [gh-aw](https://github.com/github/gh-aw) 1.0.0:
+
+```bash
+gh aw compile --strict --action-tag 8bb3a0c40b7e56f1434fb5658d689304d26c77a1
+```
+
+Il valore finale è il commit della versione 1.0.0 di gh-aw, così le azioni usate non cambiano senza una modifica esplicita.
