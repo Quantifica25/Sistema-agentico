@@ -4,15 +4,15 @@ adottare un'architettura multi-agente basata su ruoli specializzati e orchestrat
 
 ## Come funziona
 
-Una issue diventa un elenco di requisiti, poi un piano tecnico e infine una pull request controllata. Una persona approva il piano, il merge e il rilascio. Oggi si possono avviare cinque agenti. Developer e QA hanno già il loro prompt e saranno attivati quando sarà scelto il primo software.
+Una issue diventa un elenco di requisiti, poi un'architettura e infine una pull request controllata. Una persona approva requisiti e architettura, il merge e il rilascio. Oggi si possono avviare cinque agenti. Developer e QA hanno già il loro prompt e saranno attivati quando sarà scelto il primo software.
 
 | Agente | Come si avvia | Che cosa produce |
 | --- | --- | --- |
-| Product Manager | Etichetta `agente-requisiti` su una issue | Un commento con requisiti e compiti, e l'etichetta `requisiti-da-rivedere` |
-| Architect | Etichetta `agente-progetta` sulla stessa issue | Un commento con il piano tecnico e l'etichetta `piano-da-approvare` |
+| Product Manager | Etichetta `agente-requisiti` su una issue | Un commento con user story e criteri di accettazione, e l'etichetta `requisiti-da-rivedere` |
+| Architect | Etichetta `agente-progetta` sulla stessa issue | Un commento con l'architettura e l'etichetta `piano-da-approvare` |
 | Reviewer | Etichetta `agente-rivedi` su una pull request | Una review con l'esito e commenti sulle righe |
 | DevOps | Etichetta `agente-rilascio` su una pull request | Un commento che dice se si può rilasciare e come tornare indietro |
-| Project Manager | Etichetta `agente-coordina` su una issue | Un commento con stato, blocchi e prossimo passo |
+| Project Manager | Etichetta `agente-coordina` su una issue | Un commento con stato, task, blocchi e prossimo passo |
 
 Solo gli amministratori del repository possono avviare gli agenti. Per ripetere un'esecuzione basta riapplicare l'etichetta. Ogni esecuzione ha un tetto di 2 $ per l'agente e di 1 $ per il controllo di sicurezza sui suoi output.
 
