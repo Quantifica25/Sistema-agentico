@@ -8,13 +8,13 @@
 
   // L'ordine è quello della linea di lavoro. `etichetta` avvia l'agente su GitHub.
   const RUOLI = [
-    { id: "product-manager", ruolo: "Product Manager", compito: "Trasforma la richiesta in requisiti e compiti", etichetta: "agente-requisiti", su: "issue" },
-    { id: "architect", ruolo: "Architect", compito: "Progetta l'architettura", etichetta: "agente-progetta", su: "issue" },
-    { id: "developer", ruolo: "Developer", compito: "Scrive il codice e apre la pull request" },
-    { id: "qa", ruolo: "QA", compito: "Verifica il codice rispetto ai requisiti" },
-    { id: "reviewer", ruolo: "Reviewer", compito: "Controlla la pull request e segnala i problemi", etichetta: "agente-rivedi", su: "pr" },
-    { id: "devops", ruolo: "DevOps", compito: "Verifica che la pull request si possa rilasciare", etichetta: "agente-rilascio", su: "pr" },
-    { id: "project-manager", ruolo: "Project Manager", compito: "Dice a che punto è il lavoro e che cosa lo blocca", etichetta: "agente-coordina", su: "issue" },
+    { id: "product-manager", ruolo: "Product Manager", compito: "Trasforma la richiesta in requisiti e compiti", etichetta: "agente-requisiti", su: ["issue"] },
+    { id: "architect", ruolo: "Architect", compito: "Progetta l'architettura", etichetta: "agente-progetta", su: ["issue"] },
+    { id: "developer", ruolo: "Developer", compito: "Scrive il codice e apre la pull request", etichetta: "agente-sviluppa", su: ["issue", "pr"] },
+    { id: "qa", ruolo: "QA", compito: "Verifica il codice rispetto ai requisiti", etichetta: "agente-verifica", su: ["pr"] },
+    { id: "reviewer", ruolo: "Reviewer", compito: "Controlla la pull request e segnala i problemi", etichetta: "agente-rivedi", su: ["pr"] },
+    { id: "devops", ruolo: "DevOps", compito: "Verifica che la pull request si possa rilasciare", etichetta: "agente-rilascio", su: ["pr"] },
+    { id: "project-manager", ruolo: "Project Manager", compito: "Dice a che punto è il lavoro e che cosa lo blocca", etichetta: "agente-coordina", su: ["issue"] },
   ];
 
   // I valori ammessi sono quelli letti da .github/workflows/shared/modello.md.
@@ -29,6 +29,7 @@
 
   const CARTELLA = ".github/agenti/";
   const percorsoProfilo = (id) => `${CARTELLA}${id}.md`;
+  const percorsoPrompt = (id) => `${CARTELLA}prompt/${id}.md`;
   const percorsoAvatar = (file) => `${CARTELLA}avatar/${file}`;
   const percorsoWorkflow = (id) => `.github/workflows/${id}.lock.yml`;
 
@@ -63,18 +64,40 @@
     return `Nome: ${nome.trim()}\nAvatar: ${avatar}\nModello: ${modello}\n`;
   }
 
+  const PROMPT_MASSIMO = 20000;
+  const pulisciPrompt = (testo) => `${testo.replace(/\r\n?/g, "\n").trim()}\n`;
+
+  /* Il motore degli agenti interpreta le doppie graffe come comandi e scarta
+     i commenti HTML e l'intestazione tra due righe "---". */
+  function controllaPrompt(testo) {
+    const t = pulisciPrompt(testo);
+    if (!t.trim()) return "Scrivi il prompt: senza testo l'agente non sa che cosa fare.";
+    if (t.length > PROMPT_MASSIMO) return `Il prompt può avere al massimo ${PROMPT_MASSIMO.toLocaleString("it")} caratteri. Ora sono ${t.length.toLocaleString("it")}.`;
+    if (/\{\{|\}\}/.test(t)) return "Togli le doppie parentesi graffe: verrebbero lette come comandi.";
+    if (t.includes("<!--")) return "Togli i commenti «<!--»: l'agente non li leggerebbe.";
+    if (/^---\s*$/m.test(t.split("\n", 1)[0])) return "Togli i trattini dalla prima riga: l'agente non leggerebbe il testo che segue.";
+    if (/[^\P{Cc}\n\t]|[\u202a-\u202e\u2066-\u2069]/u.test(t)) return "Il testo contiene caratteri invisibili non ammessi. Incollalo di nuovo come testo semplice.";
+    return "";
+  }
+
+  const titoloPrompt = (ruolo) => `Aggiorna il prompt dell'agente: ${ruolo}`;
+
   function numeroDi(esecuzione) {
     const n = /#(\d+)$/.exec(esecuzione.titolo);
     return n ? Number(n[1]) : null;
   }
 
+  /* Le issue che una pull request chiude, come "Fixes #12" nella sua descrizione. */
+  const issueChiuse = (testo) =>
+    [...(testo || "").matchAll(/\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b/gi)].map((m) => Number(m[1]));
+
   /* Dice a che punto è una issue o una pull request, chi deve muoversi
      e quali agenti si possono avviare. GitHub toglie l'etichetta di avvio appena
      l'agente parte: da quel momento lo si riconosce dall'esecuzione aperta,
      se il suo nome finisce con il numero, come "Architect #12". */
-  function tappa(voce, esecuzioni = []) {
+  function tappa(voce, esecuzioni = [], voci = []) {
     const ha = (e) => voce.etichette.includes(e);
-    const adatti = RUOLI.filter((r) => r.su === (voce.pr ? "pr" : "issue"));
+    const adatti = RUOLI.filter((r) => r.su.includes(voce.pr ? "pr" : "issue"));
     const attivo = adatti.find((r) => esecuzioni.some((e) => e.workflow === percorsoWorkflow(r.id) && e.stato !== "completed" && numeroDi(e) === voce.numero));
     if (attivo) return { dove: attivo.id, tocca: "agente", testo: "In corso", avvia: [] };
     const richiesto = adatti.find((r) => ha(r.etichetta));
@@ -82,10 +105,13 @@
     const persona = (dove, testo, ...avvia) => ({ dove, tocca: "persona", testo, avvia });
     if (voce.pr) {
       return voce.bozza
-        ? persona("reviewer", "Bozza da completare", "reviewer")
-        : persona("merge", "Controlla la pull request e decidi il merge", "reviewer", "devops");
+        ? persona("qa", "Bozza: falla verificare e correggere, poi segnala che è pronta", "qa", "reviewer", "developer")
+        : persona("merge", "Controlla la pull request e decidi il merge", "qa", "reviewer", "devops", "developer");
     }
-    if (ha("piano-da-approvare")) return persona("piano", "Leggi l'architettura e decidi se va bene", "project-manager");
+    // Il codice esiste già: riavviare il Developer dalla issue aprirebbe un doppione.
+    const sviluppo = voci.find((v) => v.pr && v.chiude.includes(voce.numero));
+    if (sviluppo) return { ...persona("sviluppo", `Il lavoro prosegue nella PR ${sviluppo.numero}`, "project-manager"), tocca: "nessuno" };
+    if (ha("piano-da-approvare")) return persona("piano", "Leggi l'architettura e, se va bene, fai partire lo sviluppo", "developer", "project-manager");
     if (ha("requisiti-da-rivedere")) return persona("requisiti", "Leggi i requisiti, poi fai partire l'architettura", "architect", "project-manager");
     return persona("inizio", "Richiesta nuova", "product-manager", "project-manager");
   }
@@ -93,14 +119,21 @@
   /* `esecuzioni` va dalla più recente alla meno recente. Le esecuzioni saltate
      nascono dalle etichette che non riguardano l'agente e non contano. */
   function statoAgente(esecuzioni, installato) {
-    if (!installato) return { stato: "assente", testo: "Non ancora attivo" };
+    if (!installato) return { stato: "assente", icona: "assente", testo: "Non ancora attivo" };
     const ultima = esecuzioni.find((e) => e.conclusione !== "skipped");
-    if (!ultima) return { stato: "attesa", testo: "Pronto, mai avviato" };
-    if (ultima.stato !== "completed") return { stato: "lavoro", testo: "Al lavoro", ultima };
-    if (ultima.conclusione === "success") return { stato: "attesa", testo: "Pronto", ultima };
-    if (ultima.conclusione === "cancelled") return { stato: "attesa", testo: "Ultimo avvio annullato", ultima };
-    return { stato: "errore", testo: "Ultimo avvio non riuscito", ultima };
+    if (!ultima) return { stato: "attesa", icona: "dorme", testo: "Dormiente, mai avviato" };
+    const aperte = esecuzioni.filter((e) => e.stato !== "completed");
+    // Con più esecuzioni aperte conta quella già partita.
+    const viva = aperte.find((e) => e.stato === "in_progress") || aperte[0];
+    if (viva) {
+      return viva.stato === "in_progress"
+        ? { stato: "lavoro", icona: "lavoro", testo: "Al lavoro", ultima: viva }
+        : { stato: "lavoro", icona: "coda", testo: "In partenza", ultima: viva };
+    }
+    if (ultima.conclusione === "success") return { stato: "attesa", icona: "dorme", testo: "Dormiente", ultima };
+    if (ultima.conclusione === "cancelled") return { stato: "attesa", icona: "dorme", testo: "Dormiente, ultimo avvio annullato", ultima };
+    return { stato: "errore", icona: "errore", testo: "Ultimo avvio non riuscito", ultima };
   }
 
-  return { RUOLI, MODELLI, percorsoProfilo, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, tappa, numeroDi, statoAgente };
+  return { RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, tappa, issueChiuse, numeroDi, statoAgente };
 });

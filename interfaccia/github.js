@@ -86,7 +86,7 @@
       installati: L.RUOLI.filter((r) => file.has(L.percorsoWorkflow(r.id))).map((r) => r.id),
       voci: aperte.map((v) => ({
         numero: v.number, titolo: v.title, url: v.html_url, pr: !!v.pull_request, bozza: !!v.draft,
-        etichette: v.labels.map((e) => e.name), aggiornata: v.updated_at,
+        etichette: v.labels.map((e) => e.name), chiude: v.pull_request ? L.issueChiuse(v.body) : [], aggiornata: v.updated_at,
       })),
       esecuzioni: lanci.workflow_runs.map((e) => ({
         workflow: e.path.split("@")[0], stato: e.status, conclusione: e.conclusion, url: e.html_url, data: e.created_at, titolo: e.display_title || "",
@@ -94,18 +94,12 @@
     };
   }
 
-  /* Un solo commit con profilo e immagine. Se il ramo è protetto apre una pull request. */
-  async function salvaProfilo(id, { nome, avatar, modello, immagine }) {
-    const testo = L.scriviProfilo({ nome, avatar, modello });
-    const ramo = await chiama(`${BASE}/branches/${RAMO}`);
-    const file = [{ path: L.percorsoProfilo(id), mode: "100644", type: "blob", content: testo }];
-    if (immagine) {
-      const blob = await chiama(`${BASE}/git/blobs`, { metodo: "POST", corpo: { content: immagine.split(",")[1], encoding: "base64" } });
-      file.push({ path: L.percorsoAvatar(avatar), mode: "100644", type: "blob", sha: blob.sha });
-    }
+  const ramoPrincipale = () => chiama(`${BASE}/branches/${RAMO}`);
+  const testoFile = (percorso, testo) => ({ path: percorso, mode: "100644", type: "blob", content: testo });
+
+  /* Un solo commit con tutti i file. Se il ramo è protetto apre una pull request. */
+  async function pubblica(ramo, id, file, titolo, descrizione) {
     const albero = await chiama(`${BASE}/git/trees`, { metodo: "POST", corpo: { base_tree: ramo.commit.commit.tree.sha, tree: file } });
-    const ruolo = L.RUOLI.find((r) => r.id === id).ruolo;
-    const titolo = `Aggiorna il profilo dell'agente: ${ruolo}`;
     const commit = await chiama(`${BASE}/git/commits`, { metodo: "POST", corpo: { message: titolo, tree: albero.sha, parents: [ramo.commit.sha] } });
     if (!ramo.protected) {
       await chiama(`${BASE}/git/refs/heads/${RAMO}`, { metodo: "PATCH", corpo: { sha: commit.sha } });
@@ -113,11 +107,42 @@
     }
     const nuovo = `interfaccia/${id}-${Date.now()}`;
     await chiama(`${BASE}/git/refs`, { metodo: "POST", corpo: { ref: `refs/heads/${nuovo}`, sha: commit.sha } });
-    const pr = await chiama(`${BASE}/pulls`, {
-      metodo: "POST",
-      corpo: { title: titolo, head: nuovo, base: RAMO, body: `Il profilo dell'agente ${ruolo} cambia dall'interfaccia grafica. Ha effetto dopo il merge.` },
-    });
+    const pr = await chiama(`${BASE}/pulls`, { metodo: "POST", corpo: { title: titolo, head: nuovo, base: RAMO, body: `${descrizione} Ha effetto dopo il merge.` } });
     return { pr: pr.html_url };
+  }
+
+  const ruoloDi = (id) => L.RUOLI.find((r) => r.id === id).ruolo;
+
+  async function salvaProfilo(id, { nome, avatar, modello, immagine }) {
+    const testo = L.scriviProfilo({ nome, avatar, modello });
+    const ramo = await ramoPrincipale();
+    const file = [testoFile(L.percorsoProfilo(id), testo)];
+    if (immagine) {
+      const blob = await chiama(`${BASE}/git/blobs`, { metodo: "POST", corpo: { content: immagine.split(",")[1], encoding: "base64" } });
+      file.push({ path: L.percorsoAvatar(avatar), mode: "100644", type: "blob", sha: blob.sha });
+    }
+    return pubblica(ramo, id, file, `Aggiorna il profilo dell'agente: ${ruoloDi(id)}`, `Il profilo dell'agente ${ruoloDi(id)} cambia dall'interfaccia grafica.`);
+  }
+
+  async function leggiPrompt(id, ref = RAMO) {
+    try {
+      const f = await chiama(`${BASE}/contents/${L.percorsoPrompt(id)}?ref=${ref}`);
+      return { testo: daBase64(f.content), sha: f.sha };
+    } catch (e) {
+      if (e.codice === 404) throw new ErroreGitHub("Il prompt di questo agente non è sul ramo main.", 404);
+      throw e;
+    }
+  }
+
+  /* `sha` è la versione aperta nella pagina: se su main è cambiata non si sovrascrive. */
+  async function salvaPrompt(id, testo, sha) {
+    const errore = L.controllaPrompt(testo);
+    if (errore) throw new Error(errore);
+    const ramo = await ramoPrincipale();
+    if ((await leggiPrompt(id, ramo.commit.sha)).sha !== sha) {
+      throw new Error("Il prompt è cambiato su GitHub dopo che l'hai aperto. Copia il tuo testo, premi «Torna al testo pubblicato» e riporta le modifiche.");
+    }
+    return pubblica(ramo, id, [testoFile(L.percorsoPrompt(id), L.pulisciPrompt(testo))], L.titoloPrompt(ruoloDi(id)), `Il prompt dell'agente ${ruoloDi(id)} cambia dall'interfaccia grafica.`);
   }
 
   const avvia = (ruolo, voce) =>
@@ -143,7 +168,7 @@
   });
 
   window.FonteGitHub = {
-    carica, salvaProfilo, avvia, collega, scollega, urlAvatar,
+    carica, salvaProfilo, leggiPrompt, salvaPrompt, avvia, collega, scollega, urlAvatar,
     collegato: () => !!token,
     repo: `${PROPRIETARIO}/${REPO}`,
     urlToken: `https://github.com/settings/personal-access-tokens/new?${parametri}`,
