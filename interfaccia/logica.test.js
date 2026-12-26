@@ -1,0 +1,52 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const L = require("./logica.js");
+
+const voce = (etichette, altro = {}) => ({ pr: false, bozza: false, etichette, ...altro });
+const ruolo = (id) => L.RUOLI.find((r) => r.id === id);
+
+test("il profilo scritto si rilegge uguale", () => {
+  const p = { nome: "Perché no? D'Àgata", avatar: "qa-1798319725.png" };
+  assert.equal(L.scriviProfilo(p), "Nome: Perché no? D'Àgata\nAvatar: qa-1798319725.png\n");
+  assert.deepEqual(L.leggiProfilo(L.scriviProfilo(p)), p);
+  assert.deepEqual(L.leggiProfilo("Nome: Bussola\r\nAvatar: a.png\r\n"), { nome: "Bussola", avatar: "a.png" });
+});
+
+test("i nomi che potrebbero alterare le istruzioni sono rifiutati", () => {
+  for (const n of ["", "   ", "a\nb", "a\u2028b", "a\u202eb", "<b>", "${{ x }}", "`x`", "*x*", "[x]", "x".repeat(41)]) assert.notEqual(L.controllaNome(n), "", JSON.stringify(n));
+  assert.equal(L.controllaNome("x".repeat(40)), "");
+  assert.throws(() => L.scriviProfilo({ nome: "a\nAvatar: b.png", avatar: "a.png" }));
+});
+
+test("l'avatar è solo un nome di file PNG", () => {
+  for (const f of ["../x.png", "a/b.png", "A.png", "a.svg", ".png", "https://x.it/a.png"]) assert.equal(L.avatarValido(f), false, f);
+  assert.equal(L.leggiProfilo("Nome: A\nAvatar: ../../x.png\n").avatar, "");
+});
+
+test("la tappa segue le etichette", () => {
+  assert.equal(L.tappa(voce([])).avvia, "product-manager");
+  assert.equal(L.tappa(voce(["requisiti-da-rivedere"])).avvia, "architect");
+  assert.equal(L.tappa(voce(["requisiti-da-rivedere", "piano-da-approvare"])).dove, "piano");
+  assert.equal(L.tappa(voce(["requisiti-da-rivedere", "agente-progetta"])).tocca, "agente");
+  assert.equal(L.tappa(voce([], { pr: true })).dove, "merge");
+  assert.equal(L.tappa(voce([], { pr: true, bozza: true })).dove, "reviewer");
+});
+
+test("un agente già partito non si può avviare di nuovo", () => {
+  const lancio = (stato) => [{ workflow: L.percorsoWorkflow("architect"), stato, titolo: "Architect #7" }];
+  const v = voce(["requisiti-da-rivedere"], { numero: 7 });
+  assert.equal(L.tappa(v, lancio("in_progress")).avvia, undefined);
+  assert.equal(L.tappa(v, lancio("in_progress")).tocca, "agente");
+  assert.equal(L.tappa({ ...v, numero: 17 }, lancio("in_progress")).avvia, "architect");
+  assert.equal(L.tappa(v, lancio("completed")).avvia, "architect");
+});
+
+test("lo stato dell'agente ignora le esecuzioni saltate", () => {
+  const pm = ruolo("product-manager");
+  const fine = (conclusione) => ({ stato: "completed", conclusione });
+  assert.equal(L.statoAgente(pm, [], false).stato, "assente");
+  assert.equal(L.statoAgente(pm, [fine("skipped")], true).testo, "Pronto, mai avviato");
+  assert.equal(L.statoAgente(pm, [fine("skipped"), fine("failure")], true).stato, "errore");
+  assert.equal(L.statoAgente(pm, [{ stato: "queued", conclusione: null }, fine("failure")], true).stato, "lavoro");
+});

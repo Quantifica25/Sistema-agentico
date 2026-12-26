@@ -1,0 +1,152 @@
+/* Legge e scrive il repository con le API di GitHub. */
+(function () {
+  "use strict";
+  const L = window.Logica;
+  const PROPRIETARIO = "Quantifica25";
+  const REPO = "Sistema-agentico";
+  const RAMO = "main";
+  const WEB = `https://github.com/${PROPRIETARIO}/${REPO}`;
+  const API = "https://api.github.com";
+  const BASE = `/repos/${PROPRIETARIO}/${REPO}`;
+  const CHIAVE = "sistema-agentico:token";
+  const PROFILI = "sistema-agentico:profili";
+
+  // Lo spazio del browser può mancare o essere bloccato: la pagina funziona lo stesso.
+  const memoria = (area) => ({
+    leggi(k) { try { return window[area].getItem(k); } catch { return null; } },
+    scrivi(k, v) { try { window[area].setItem(k, v); } catch { /* resta in memoria */ } },
+    togli(k) { try { window[area].removeItem(k); } catch { /* niente da togliere */ } },
+  });
+  const scheda = memoria("sessionStorage");
+  const computer = memoria("localStorage");
+  let token = scheda.leggi(CHIAVE) || computer.leggi(CHIAVE) || "";
+
+  class ErroreGitHub extends Error {
+    constructor(messaggio, codice) { super(messaggio); this.codice = codice; }
+  }
+
+  async function chiama(percorso, { metodo = "GET", corpo, chiave = token } = {}) {
+    let r;
+    try {
+      r = await fetch(API + percorso, {
+        method: metodo,
+        cache: "no-store",
+        headers: {
+          Accept: "application/vnd.github+json",
+          "X-GitHub-Api-Version": "2022-11-28",
+          ...(chiave && { Authorization: `Bearer ${chiave}` }),
+        },
+        body: corpo && JSON.stringify(corpo),
+      });
+    } catch {
+      throw new ErroreGitHub("GitHub non risponde. Controlla la connessione e riprova.", 0);
+    }
+    if (r.ok) return r.status === 204 ? null : r.json();
+    const dettaglio = (await r.json().catch(() => ({}))).message || "";
+    if (r.status === 401) throw new ErroreGitHub("Il token non è valido o è scaduto. Collega di nuovo GitHub.", 401);
+    if (r.status === 429 || (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0")) {
+      const ora = new Date(Number(r.headers.get("x-ratelimit-reset")) * 1000).toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
+      throw new ErroreGitHub(chiave ? `Troppe richieste a GitHub. Riprova dopo le ${ora}.` : `GitHub limita le letture senza accesso. Collega GitHub, oppure riprova dopo le ${ora}.`, 429);
+    }
+    if (r.status === 403 || (r.status === 404 && metodo !== "GET")) throw new ErroreGitHub("Il token non ha i permessi necessari su questo repository.", r.status);
+    throw new ErroreGitHub(`GitHub ha rifiutato la richiesta (${r.status}). ${dettaglio}`.trim(), r.status);
+  }
+
+  const urlAvatar = (file) => `https://raw.githubusercontent.com/${PROPRIETARIO}/${REPO}/${RAMO}/${L.percorsoAvatar(file)}`;
+  const daBase64 = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+
+  /* I profili si leggono per impronta del file: finché non cambiano non si riscaricano. */
+  async function leggiProfili(file) {
+    let noti = {};
+    try { noti = JSON.parse(computer.leggi(PROFILI)) || {}; } catch { /* si riscaricano */ }
+    const nuovi = {};
+    const profili = {};
+    await Promise.all(L.RUOLI.map(async ({ id }) => {
+      const sha = file.get(L.percorsoProfilo(id));
+      if (!sha) return;
+      const testo = typeof noti[sha] === "string" ? noti[sha] : daBase64((await chiama(`${BASE}/git/blobs/${sha}`)).content);
+      nuovi[sha] = testo;
+      profili[id] = L.leggiProfilo(testo);
+    }));
+    computer.scrivi(PROFILI, JSON.stringify(nuovi));
+    return profili;
+  }
+
+  async function carica() {
+    const [albero, aperte, lanci] = await Promise.all([
+      chiama(`${BASE}/git/trees/${RAMO}?recursive=1`),
+      chiama(`${BASE}/issues?state=open&per_page=100`),
+      chiama(`${BASE}/actions/runs?per_page=100`),
+    ]);
+    const file = new Map(albero.tree.filter((f) => f.type === "blob").map((f) => [f.path, f.sha]));
+    const cartella = L.percorsoAvatar("");
+    return {
+      profili: await leggiProfili(file),
+      avatar: [...file.keys()].filter((p) => p.startsWith(cartella)).map((p) => p.slice(cartella.length)).filter(L.avatarValido),
+      installati: L.RUOLI.filter((r) => file.has(L.percorsoWorkflow(r.id))).map((r) => r.id),
+      voci: aperte.map((v) => ({
+        numero: v.number, titolo: v.title, url: v.html_url, pr: !!v.pull_request, bozza: !!v.draft,
+        etichette: v.labels.map((e) => e.name), aggiornata: v.updated_at,
+      })),
+      esecuzioni: lanci.workflow_runs.map((e) => ({
+        workflow: e.path.split("@")[0], stato: e.status, conclusione: e.conclusion, url: e.html_url, data: e.created_at, titolo: e.display_title || "",
+      })),
+    };
+  }
+
+  /* Un solo commit con profilo e immagine. Se il ramo è protetto apre una pull request. */
+  async function salvaProfilo(id, { nome, avatar, immagine }) {
+    const testo = L.scriviProfilo({ nome, avatar });
+    const ramo = await chiama(`${BASE}/branches/${RAMO}`);
+    const file = [{ path: L.percorsoProfilo(id), mode: "100644", type: "blob", content: testo }];
+    if (immagine) {
+      const blob = await chiama(`${BASE}/git/blobs`, { metodo: "POST", corpo: { content: immagine.split(",")[1], encoding: "base64" } });
+      file.push({ path: L.percorsoAvatar(avatar), mode: "100644", type: "blob", sha: blob.sha });
+    }
+    const albero = await chiama(`${BASE}/git/trees`, { metodo: "POST", corpo: { base_tree: ramo.commit.commit.tree.sha, tree: file } });
+    const ruolo = L.RUOLI.find((r) => r.id === id).ruolo;
+    const titolo = `Aggiorna nome e avatar: ${ruolo}`;
+    const commit = await chiama(`${BASE}/git/commits`, { metodo: "POST", corpo: { message: titolo, tree: albero.sha, parents: [ramo.commit.sha] } });
+    if (!ramo.protected) {
+      await chiama(`${BASE}/git/refs/heads/${RAMO}`, { metodo: "PATCH", corpo: { sha: commit.sha } });
+      return {};
+    }
+    const nuovo = `interfaccia/${id}-${Date.now()}`;
+    await chiama(`${BASE}/git/refs`, { metodo: "POST", corpo: { ref: `refs/heads/${nuovo}`, sha: commit.sha } });
+    const pr = await chiama(`${BASE}/pulls`, {
+      metodo: "POST",
+      corpo: { title: titolo, head: nuovo, base: RAMO, body: `Il profilo dell'agente ${ruolo} cambia dall'interfaccia grafica. Ha effetto dopo il merge.` },
+    });
+    return { pr: pr.html_url };
+  }
+
+  const avvia = (ruolo, voce) =>
+    chiama(`${BASE}/issues/${voce.numero}/labels`, { metodo: "POST", corpo: { labels: [ruolo.etichetta] } });
+
+  async function collega(nuovo, ricorda) {
+    const repo = await chiama(BASE, { chiave: nuovo });
+    if (!repo.permissions?.push) throw new ErroreGitHub("Questo account non può modificare il repository.", 403);
+    scollega();
+    token = nuovo;
+    (ricorda ? computer : scheda).scrivi(CHIAVE, nuovo);
+  }
+
+  function scollega() {
+    token = "";
+    scheda.togli(CHIAVE);
+    computer.togli(CHIAVE);
+  }
+
+  const parametri = new URLSearchParams({
+    name: "Interfaccia Sistema agentico", description: "Nomi, avatar e avvio degli agenti", target_name: PROPRIETARIO,
+    expires_in: "90", contents: "write", issues: "write", pull_requests: "write", actions: "read",
+  });
+
+  window.FonteGitHub = {
+    carica, salvaProfilo, avvia, collega, scollega, urlAvatar,
+    collegato: () => !!token,
+    repo: `${PROPRIETARIO}/${REPO}`,
+    urlToken: `https://github.com/settings/personal-access-tokens/new?${parametri}`,
+    urlNuova: `${WEB}/issues/new/choose`,
+  };
+})();
