@@ -4,11 +4,12 @@ adottare un'architettura multi-agente basata su ruoli specializzati e orchestrat
 
 ## Come funziona
 
-Una issue diventa un piano, poi una pull request controllata. Una persona approva il piano, il merge e il rilascio. Oggi sono disponibili i primi due agenti; Tester e Developer arriveranno dopo.
+Una issue diventa un elenco di requisiti, poi un piano tecnico e infine una pull request controllata. Una persona approva il piano, il merge e il rilascio. Oggi sono disponibili i primi tre agenti; Tester e Developer arriveranno dopo.
 
 | Agente | Come si avvia | Che cosa produce |
 | --- | --- | --- |
-| Planner | Etichetta `agente-pianifica` su una issue | Un commento con il piano e l'etichetta `piano-da-approvare` |
+| Product Manager | Etichetta `agente-requisiti` su una issue | Un commento con requisiti e compiti, e l'etichetta `requisiti-da-rivedere` |
+| Architect | Etichetta `agente-progetta` sulla stessa issue | Un commento con il piano tecnico e l'etichetta `piano-da-approvare` |
 | Reviewer | Etichetta `agente-rivedi` su una pull request | Una review con l'esito e commenti sulle righe |
 
 Solo gli amministratori del repository possono avviare gli agenti. Per ripetere un'esecuzione basta riapplicare l'etichetta. Ogni esecuzione ha un tetto di 2 $ per l'agente e di 1 $ per il controllo di sicurezza sui suoi output.
@@ -16,7 +17,7 @@ Solo gli amministratori del repository possono avviare gli agenti. Per ripetere 
 ## Prima configurazione
 
 1. Crea una chiave API nella [Console di Claude](https://platform.claude.com) e salvala in **Settings > Secrets and variables > Actions** con il nome `ANTHROPIC_API_KEY`. L'abbonamento Claude non è supportato.
-2. Crea le etichette `agente-pianifica` e `agente-rivedi`.
+2. Crea le etichette `agente-requisiti`, `agente-progetta` e `agente-rivedi`.
 3. Proteggi il branch `main`: richiedi una pull request e il controllo `Agenti compilati`.
 
 ## Modificare un agente

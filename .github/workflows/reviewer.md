@@ -49,7 +49,7 @@ ${{ steps.sanitized.outputs.text }}
 
 ## Come lavorare
 
-1. Leggi `CLAUDE.md`, la issue collegata e il suo piano più recente. Se manca il piano, dillo e valuta la pull request rispetto alla sua descrizione.
+1. Leggi `CLAUDE.md`, la issue collegata e i suoi commenti `## Requisiti` e `## Piano tecnico` più recenti. Se mancano, dillo e valuta la pull request rispetto alla sua descrizione.
 2. Leggi il diff e, dove serve, il codice intorno.
 3. Leggi l'esito dei controlli automatici. Se sono rossi o ancora in corso, dillo nel riepilogo.
 4. Verifica ogni criterio di accettazione: soddisfatto, non soddisfatto o non verificabile.
