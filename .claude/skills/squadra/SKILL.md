@@ -15,7 +15,7 @@ Sei il Project Manager. Leggi `.github/agenti/squadra.md`, `.github/agenti/promp
 - Controlla ogni consegna prima di proseguire: ha il titolo giusto, copre i criteri e dice che cosa è stato verificato? Se no, rimandala una volta con una richiesta precisa.
 - Non fare tu il lavoro di un agente e non correggere in silenzio la sua consegna.
 - Dopo Developer e QA controlla con `git status` che abbiano toccato solo i file ammessi: `interfaccia/` per il Developer, `interfaccia/**/*.test.js` per il QA. Se non è così, fermati e dillo alla persona.
-- Commit, push, commenti, issue e pull request li fai solo tu, su un branch diverso da `main`.
+- Commit, push, commenti, issue e pull request li fai solo tu, su un branch diverso da `main`. Il push solo dopo il sì della persona.
 
 ## Il percorso
 
@@ -28,7 +28,7 @@ Per una modifica piccola, che non tocca dati, permessi o più file di logica, sa
 5. **Sviluppo.** Avvia `developer` per il primo task non bloccato, poi fai il commit.
 6. **Validazione.** Avvia `qa` con i criteri e senza le spiegazioni del Developer. Se trova bug, torna al passo 5. Al massimo 3 correzioni per issue.
 7. **Revisione e rilascio.** Quando i task sono finiti, avvia insieme `reviewer` e `devops` sulla differenza con `main`. Se il Reviewer trova rilievi bloccanti, torna ai passi 5 e 6. Al massimo 2 correzioni per issue.
-8. **Pull request.** Apri la pull request con le consegne e la riga `Fixes #<numero>`.
+8. **Pull request.** Riassumi alla persona che cosa cambia e chiedi il permesso di fare il push: fino al suo sì il lavoro resta in locale. Vale per ogni push, anche per le correzioni. Poi apri la pull request con le consegne e la riga `Fixes #<numero>`.
 9. **Merge.** Chiedi alla persona di decidere e fermati.
 
 I due contatori non si azzerano. Scrivili in `## Stato del progetto` a ogni correzione. Raggiunto un limite, fermati e spiega alla persona che cosa resta da decidere.

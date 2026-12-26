@@ -21,6 +21,9 @@
   };
   let dati = null;
   let inCorso = false;
+  let avvisi = 0;
+  // Issue appena create: GitHub può impiegare un po' a metterle nell'elenco.
+  const create = new Map();
 
   /* I testi arrivano da issue pubbliche: si inseriscono sempre come testo, mai come HTML. */
   function el(tag, attributi = {}, ...figli) {
@@ -153,7 +156,8 @@
 
   /* Avvisi */
   function avvisa(testo, link) {
-    $("avviso").replaceChildren(testo, ...(link ? [" ", el("a", { href: link.url, target: link.fuori && "_blank", rel: "noopener" }, link.testo)] : []));
+    avvisi++;
+    $("avviso-testo").replaceChildren(testo, ...(link ? [" ", el("a", { href: link.url, target: link.fuori && "_blank", rel: "noopener" }, link.testo)] : []));
     $("avviso").hidden = false;
   }
 
@@ -162,8 +166,13 @@
     inCorso = true;
     $("aggiorna").disabled = true;
     if (!dati) $("stato-dati").textContent = "Leggo il repository…";
+    const prima = avvisi;
     try {
       dati = await fonte.carica();
+      for (const [numero, { voce, fino }] of create) {
+        if (Date.now() > fino || dati.voci.some((v) => v.numero === numero)) create.delete(numero);
+        else dati.voci.unshift(voce);
+      }
       disegna();
       const ora = new Date().toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
       $("stato-dati").textContent = esempio ? "Dati di esempio: le modifiche non arrivano al repository" : `${fonte.repo}, aggiornato alle ${ora}`;
@@ -171,7 +180,8 @@
         avvisa("Gli agenti non sono ancora sul ramo main: compariranno qui dopo il merge della loro pull request.", { url: "?esempio", testo: "Guarda con dati di esempio" });
       }
     } catch (e) {
-      avvisa(e.message);
+      // Un errore di lettura non copre una conferma arrivata nel frattempo.
+      if (avvisi === prima) avvisa(e.message);
       if (!dati) $("stato-dati").textContent = "Dati non disponibili";
     } finally {
       inCorso = false;
@@ -195,11 +205,46 @@
         $(modulo).closest("dialog").close();
       } catch (e) {
         $(errore).textContent = e.message;
+        // Se la finestra è stata chiusa durante l'invio, l'errore va mostrato nella pagina.
+        if (!$(modulo).closest("dialog").open) avvisa(e.message);
       } finally {
         $(pulsante).disabled = false;
       }
     });
   }
+
+  /* Nuova richiesta. Il testo resta nel modulo finché la pagina è aperta. */
+  $("nuova").addEventListener("click", () => $("d-richiesta").showModal());
+  $("f-richiesta").addEventListener("input", () => { $("dr-errore").textContent = ""; });
+  invio("f-richiesta", "dr-crea", "dr-errore", async () => {
+    const richiesta = {
+      titolo: $("dr-nome").value.trim(), obiettivo: $("dr-obiettivo").value,
+      accettazione: $("dr-accettazione").value, vincoli: $("dr-vincoli").value,
+    };
+    const errore = L.controllaRichiesta(richiesta);
+    if (errore) {
+      ["dr-nome", "dr-obiettivo", "dr-accettazione"].map($).find((campo) => !campo.value.trim())?.focus();
+      throw new Error(errore);
+    }
+    if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho creato la richiesta: GitHub non è collegato.");
+    let voce;
+    $("dr-campi").disabled = true;
+    try {
+      voce = await fonte.creaRichiesta(richiesta.titolo, L.corpoRichiesta(richiesta));
+    } finally {
+      $("dr-campi").disabled = false;
+    }
+    $("f-richiesta").reset();
+    create.set(voce.numero, { voce, fino: Date.now() + 120000 });
+    if (dati) {
+      dati.voci.unshift(voce);
+      disegna();
+    }
+    // La conferma viene dopo l'avvio della lettura: così un suo errore non la copre.
+    aggiorna();
+    if (esempio) avvisa(`Richiesta di esempio creata: Issue ${voce.numero}. Non ho scritto nulla su GitHub.`);
+    else avvisa("Richiesta creata.", { url: voce.url, testo: `Apri la issue ${voce.numero}`, fuori: true });
+  });
 
   /* Nome, avatar e modello */
   let scelta = null;
@@ -395,12 +440,12 @@
     else if (await chiediCollegamento()) aggiorna();
   });
 
+  $("avviso-chiudi").addEventListener("click", () => { $("avviso").hidden = true; });
   for (const b of document.querySelectorAll("[data-chiudi]")) b.addEventListener("click", () => b.closest("dialog").close());
   $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; aggiorna(); });
   if (esempio) {
-    $("collega").hidden = $("nuova").hidden = true;
+    $("collega").hidden = true;
   } else {
-    $("nuova").href = fonte.urlNuova;
     $("dc-crea").href = fonte.urlToken;
     $("dc-repo").textContent = fonte.repo;
     disegnaCollegamento();

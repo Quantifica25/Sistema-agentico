@@ -82,6 +82,24 @@
 
   const titoloPrompt = (ruolo) => `Aggiorna il prompt dell'agente: ${ruolo}`;
 
+  // Etichette e ordine seguono il modulo .github/ISSUE_TEMPLATE/richiesta.yml.
+  const CAMPI_RICHIESTA = [
+    { id: "titolo", etichetta: "Titolo", obbligatorio: true },
+    { id: "obiettivo", etichetta: "Che cosa serve", obbligatorio: true },
+    { id: "accettazione", etichetta: "Come capiamo che funziona", obbligatorio: true },
+    { id: "vincoli", etichetta: "Vincoli e parti da non toccare" },
+  ];
+
+  function controllaRichiesta(richiesta) {
+    const mancano = CAMPI_RICHIESTA.filter((c) => c.obbligatorio && !richiesta[c.id].trim()).map((c) => `«${c.etichetta}»`);
+    return mancano.length ? `Manca: ${mancano.join(", ")}.` : "";
+  }
+
+  /* Lo stesso testo che GitHub compone dal modulo: un campo vuoto diventa "_No response_". */
+  const corpoRichiesta = (richiesta) => CAMPI_RICHIESTA.filter((c) => c.id !== "titolo")
+    .map((c) => `### ${c.etichetta}\n\n${richiesta[c.id].replace(/\r\n?/g, "\n").trim() || "_No response_"}`)
+    .join("\n\n");
+
   function numeroDi(esecuzione) {
     const n = /#(\d+)$/.exec(esecuzione.titolo);
     return n ? Number(n[1]) : null;
@@ -135,5 +153,5 @@
     return { stato: "errore", icona: "errore", testo: "Ultimo avvio non riuscito", ultima };
   }
 
-  return { RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, tappa, issueChiuse, numeroDi, statoAgente };
+  return { RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, controllaRichiesta, corpoRichiesta, tappa, issueChiuse, numeroDi, statoAgente };
 });

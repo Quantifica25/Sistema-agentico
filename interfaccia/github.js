@@ -5,7 +5,6 @@
   const PROPRIETARIO = "Quantifica25";
   const REPO = "Sistema-agentico";
   const RAMO = "main";
-  const WEB = `https://github.com/${PROPRIETARIO}/${REPO}`;
   const API = "https://api.github.com";
   const BASE = `/repos/${PROPRIETARIO}/${REPO}`;
   const CHIAVE = "sistema-agentico:token";
@@ -72,6 +71,22 @@
     return profili;
   }
 
+  const voceDa = (v) => ({
+    numero: v.number, titolo: v.title, url: v.html_url, pr: !!v.pull_request, bozza: !!v.draft,
+    etichette: v.labels.map((e) => e.name), chiude: v.pull_request ? L.issueChiuse(v.body) : [], aggiornata: v.updated_at,
+  });
+
+  // Senza etichette: nessun agente parte.
+  async function creaRichiesta(titolo, corpo) {
+    try {
+      return voceDa(await chiama(`${BASE}/issues`, { metodo: "POST", corpo: { title: titolo, body: corpo } }));
+    } catch (e) {
+      // Solo un rifiuto certo (4xx) esclude che la issue sia nata: riprovare alla cieca può crearne due.
+      if (e.codice >= 1 && e.codice <= 499) throw e;
+      throw new ErroreGitHub("Non so se la richiesta è stata creata. Premi «Aggiorna» e controlla l'elenco prima di riprovare.", e.codice);
+    }
+  }
+
   async function carica() {
     const [albero, aperte, lanci] = await Promise.all([
       chiama(`${BASE}/git/trees/${RAMO}?recursive=1`),
@@ -84,10 +99,7 @@
       profili: await leggiProfili(file),
       avatar: [...file.keys()].filter((p) => p.startsWith(cartella)).map((p) => p.slice(cartella.length)).filter(L.avatarValido),
       installati: L.RUOLI.filter((r) => file.has(L.percorsoWorkflow(r.id))).map((r) => r.id),
-      voci: aperte.map((v) => ({
-        numero: v.number, titolo: v.title, url: v.html_url, pr: !!v.pull_request, bozza: !!v.draft,
-        etichette: v.labels.map((e) => e.name), chiude: v.pull_request ? L.issueChiuse(v.body) : [], aggiornata: v.updated_at,
-      })),
+      voci: aperte.map(voceDa),
       esecuzioni: lanci.workflow_runs.map((e) => ({
         workflow: e.path.split("@")[0], stato: e.status, conclusione: e.conclusion, url: e.html_url, data: e.created_at, titolo: e.display_title || "",
       })),
@@ -163,15 +175,14 @@
   }
 
   const parametri = new URLSearchParams({
-    name: "Interfaccia Sistema agentico", description: "Profili e avvio degli agenti", target_name: PROPRIETARIO,
+    name: "Interfaccia Sistema agentico", description: "Richieste, profili e avvio degli agenti", target_name: PROPRIETARIO,
     expires_in: "90", contents: "write", issues: "write", pull_requests: "write", actions: "read",
   });
 
   window.FonteGitHub = {
-    carica, salvaProfilo, leggiPrompt, salvaPrompt, avvia, collega, scollega, urlAvatar,
+    carica, creaRichiesta, salvaProfilo, leggiPrompt, salvaPrompt, avvia, collega, scollega, urlAvatar,
     collegato: () => !!token,
     repo: `${PROPRIETARIO}/${REPO}`,
     urlToken: `https://github.com/settings/personal-access-tokens/new?${parametri}`,
-    urlNuova: `${WEB}/issues/new/choose`,
   };
 })();

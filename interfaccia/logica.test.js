@@ -5,6 +5,18 @@ const L = require("./logica.js");
 
 const voce = (etichette, altro = {}) => ({ pr: false, bozza: false, etichette, ...altro });
 
+test("la richiesta senza un campo obbligatorio dice che cosa manca", () => {
+  const piena = { titolo: "T", obiettivo: "O", accettazione: "A", vincoli: "" };
+  assert.equal(L.controllaRichiesta(piena), "");
+  assert.equal(L.controllaRichiesta({ ...piena, titolo: " ", accettazione: "\n\t" }), "Manca: «Titolo», «Come capiamo che funziona».");
+  assert.equal(L.controllaRichiesta({ ...piena, obiettivo: "" }), "Manca: «Che cosa serve».");
+});
+
+test("il corpo della richiesta segue il modulo delle issue", () => {
+  const corpo = L.corpoRichiesta({ titolo: "T", obiettivo: " uno\r\ndue ", accettazione: "tre", vincoli: "  " });
+  assert.equal(corpo, "### Che cosa serve\n\nuno\ndue\n\n### Come capiamo che funziona\n\ntre\n\n### Vincoli e parti da non toccare\n\n_No response_");
+});
+
 test("il profilo scritto si rilegge uguale", () => {
   const p = { nome: "Perché no? D'Àgata", avatar: "qa-1798319725.png", modello: "opus" };
   assert.equal(L.scriviProfilo(p), "Nome: Perché no? D'Àgata\nAvatar: qa-1798319725.png\nModello: opus\n");
@@ -101,4 +113,22 @@ test("l'icona distingue chi lavora, chi sta partendo e chi dorme", () => {
   assert.equal(icona(e("completed", "cancelled")), "dorme");
   assert.equal(icona(e("completed", "timed_out")), "errore");
   assert.equal(L.statoAgente([], false).icona, "assente");
+});
+
+test("CA2 ogni campo obbligatorio di soli spazi è segnalato, il vincolo non è obbligatorio", () => {
+  for (const vuoto of ["", "   ", "\r\n\t", "\u00a0"]) {
+    assert.equal(L.controllaRichiesta({ titolo: vuoto, obiettivo: vuoto, accettazione: vuoto, vincoli: vuoto }),
+      "Manca: «Titolo», «Che cosa serve», «Come capiamo che funziona».");
+  }
+});
+
+test("CA3 il corpo conserva il vincolo scritto e il testo HTML così com'è", () => {
+  const corpo = L.corpoRichiesta({ titolo: "T", obiettivo: "<b>o</b>", accettazione: "a", vincoli: " non toccare " });
+  assert.equal(corpo, "### Che cosa serve\n\n<b>o</b>\n\n### Come capiamo che funziona\n\na\n\n### Vincoli e parti da non toccare\n\nnon toccare");
+});
+
+test("CA4 una issue senza etichette è una richiesta nuova che tocca alla persona", () => {
+  const t = L.tappa(voce([], { numero: 42 }));
+  assert.equal(t.tocca, "persona");
+  assert.equal(t.testo, "Richiesta nuova");
 });
