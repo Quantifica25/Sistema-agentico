@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob: https://raw.githubusercontent.com; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Sistema agentico</title>
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<header>
+  <h1>Sistema agentico</h1>
+  <p id="stato-dati" role="status"></p>
+  <div class="azioni">
+    <button id="aggiorna" type="button">Aggiorna</button>
+    <button id="collega" type="button">Collega GitHub</button>
+  </div>
+</header>
+<div id="avviso" role="alert" hidden></div>
+<main>
+  <section aria-labelledby="t-linea">
+    <h2 id="t-linea" class="nascosto">Gli agenti</h2>
+    <ol id="linea"></ol>
+    <div id="coordina"></div>
+  </section>
+  <section id="tocca" aria-labelledby="t-tocca">
+    <div class="testa">
+      <h2 id="t-tocca">Tocca a te</h2>
+      <a id="nuova" target="_blank" rel="noopener">Nuova richiesta</a>
+    </div>
+    <ul id="decisioni"></ul>
+  </section>
+  <section aria-labelledby="t-agenti">
+    <h2 id="t-agenti">In mano agli agenti</h2>
+    <ul id="lavori"></ul>
+  </section>
+</main>
+
+<dialog id="d-agente" aria-labelledby="da-ruolo">
+  <form id="f-agente" method="dialog" novalidate>
+    <h2 id="da-ruolo"></h2>
+    <p id="da-compito"></p>
+    <div class="ritratto">
+      <span id="da-anteprima"></span>
+      <div>
+        <label for="da-nome">Nome</label>
+        <input id="da-nome" maxlength="40" autocomplete="off">
+        <label class="bottone" for="da-file">Carica un'immagine</label>
+        <input id="da-file" class="nascosto" type="file" accept="image/png,image/jpeg,image/webp">
+      </div>
+    </div>
+    <fieldset>
+      <legend>Oppure scegli un avatar</legend>
+      <div id="da-avatar"></div>
+    </fieldset>
+    <div>
+      <label for="da-modello">Modello AI</label>
+      <select id="da-modello"></select>
+      <p id="da-nota-modello" class="nota"></p>
+    </div>
+    <p id="da-ultima"></p>
+    <p id="da-errore" class="errore" role="alert"></p>
+    <p id="da-nota" class="nota"></p>
+    <div class="azioni">
+      <button type="button" data-chiudi>Annulla</button>
+      <button id="da-salva" class="primario" type="submit">Salva</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-avvia" aria-labelledby="dv-titolo">
+  <form id="f-avvia" method="dialog">
+    <h2 id="dv-titolo"></h2>
+    <p id="dv-voce"></p>
+    <p id="dv-costo"></p>
+    <p id="dv-errore" class="errore" role="alert"></p>
+    <div class="azioni">
+      <button type="button" data-chiudi>Annulla</button>
+      <button id="dv-si" class="primario" type="submit">Avvia</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-collega" aria-labelledby="dc-titolo">
+  <form id="f-collega" method="dialog">
+    <h2 id="dc-titolo">Collega GitHub</h2>
+    <p>Serve per salvare le modifiche e per avviare gli agenti. Per guardare non serve.</p>
+    <ol>
+      <li><a id="dc-crea" target="_blank" rel="noopener">Crea un token su GitHub</a>. I permessi sono già impostati.</li>
+      <li>In «Repository access» scegli «Only select repositories» e seleziona <strong id="dc-repo"></strong>.</li>
+      <li>Genera il token e incollalo qui.</li>
+    </ol>
+    <label for="dc-token">Token</label>
+    <input id="dc-token" type="password" autocomplete="off" spellcheck="false">
+    <label class="spunta"><input id="dc-ricorda" type="checkbox"> Ricorda su questo computer</label>
+    <p class="nota">Il token resta in questo browser e viene inviato solo a GitHub. Senza la spunta si cancella quando chiudi la scheda.</p>
+    <p id="dc-errore" class="errore" role="alert"></p>
+    <div class="azioni">
+      <button type="button" data-chiudi>Annulla</button>
+      <button id="dc-si" class="primario" type="submit">Collega</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="logica.js"></script>
+<script src="github.js"></script>
+<script src="esempio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

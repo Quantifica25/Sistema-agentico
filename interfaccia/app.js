@@ -1,0 +1,309 @@
+(function () {
+  "use strict";
+  const L = window.Logica;
+  const $ = (id) => document.getElementById(id);
+  const esempio = "esempio" in document.documentElement.dataset || new URLSearchParams(location.search).has("esempio");
+  const fonte = esempio ? window.FonteEsempio : window.FonteGitHub;
+  const COSTO = "Può costare fino a 3 $: 2 $ per l'agente e 1 $ per il controllo di sicurezza.";
+  const VARCHI = { requisiti: "Requisiti", piano: "Architettura", merge: "Merge" };
+  const DOPO = { "product-manager": "requisiti", architect: "piano", devops: "merge" };
+  let dati = null;
+  let inCorso = false;
+
+  /* I testi arrivano da issue pubbliche: si inseriscono sempre come testo, mai come HTML. */
+  function el(tag, attributi = {}, ...figli) {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attributi)) {
+      if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) n.setAttribute(k, v === true ? "" : v);
+    }
+    n.append(...figli.filter((f) => f != null && f !== false));
+    return n;
+  }
+
+  const nomeDi = (r) => dati?.profili[r.id]?.nome || r.ruolo;
+
+  function ritratto(nome, src) {
+    const iniziale = el("span", { class: "avatar", "aria-hidden": "true" }, nome.slice(0, 1).toUpperCase());
+    if (!src) return iniziale;
+    const img = el("img", { class: "avatar", alt: "", src });
+    img.addEventListener("error", () => img.replaceWith(iniziale), { once: true });
+    return img;
+  }
+  const ritrattoDi = (r) => {
+    const file = dati?.profili[r.id]?.avatar;
+    return ritratto(nomeDi(r), file && fonte.urlAvatar(file));
+  };
+
+  const modelloDi = (r) => L.MODELLI.find((m) => m.id === dati?.profili[r.id]?.modello);
+
+  function quando(iso) {
+    const minuti = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (minuti < 1) return "adesso";
+    const f = new Intl.RelativeTimeFormat("it", { numeric: "auto" });
+    if (minuti < 60) return f.format(-minuti, "minute");
+    if (minuti < 1440) return f.format(-Math.round(minuti / 60), "hour");
+    return f.format(-Math.round(minuti / 1440), "day");
+  }
+
+  const statoDi = (r) => L.statoAgente(dati.esecuzioni.filter((e) => e.workflow === L.percorsoWorkflow(r.id)), dati.installati.includes(r.id));
+
+  function schedaAgente(r) {
+    const s = statoDi(r);
+    return el("button", { type: "button", class: `agente ${s.stato}`, onclick: () => apriAgente(r) },
+      ritrattoDi(r),
+      el("strong", {}, nomeDi(r)),
+      el("span", { class: "ruolo" }, r.ruolo),
+      dati.profili[r.id] && el("span", { class: "modello" }, modelloDi(r)?.nome || "Modello non valido"),
+      el("span", { class: "stato" }, s.testo),
+      el("span", { class: "nascosto" }, "Modifica nome, avatar e modello"));
+  }
+
+  function titolo(v) {
+    const testo = `${v.titolo} `;
+    const numero = el("span", { class: "numero" }, `${v.pr ? "PR" : "Issue"} ${v.numero}`);
+    return v.url ? el("a", { href: v.url, target: "_blank", rel: "noopener" }, testo, numero) : el("span", { class: "titolo" }, testo, numero);
+  }
+
+  function disegna() {
+    const voci = dati.voci.map((v) => ({ ...v, tappa: L.tappa(v, dati.esecuzioni) }));
+    const linea = L.RUOLI.filter((r) => r.id !== "project-manager").flatMap((r) => {
+      const nodi = [el("li", {}, schedaAgente(r))];
+      const varco = DOPO[r.id];
+      if (varco) {
+        const n = voci.filter((v) => v.tappa.dove === varco).length;
+        nodi.push(el("li", { class: n ? "varco pieno" : "varco" },
+          el("span", { class: "rombo" }, el("b", {}, String(n))),
+          el("strong", {}, VARCHI[varco]),
+          el("span", {}, "decidi tu")));
+      }
+      return nodi;
+    });
+    $("linea").replaceChildren(...linea);
+    const pm = L.RUOLI.find((r) => r.id === "project-manager");
+    $("coordina").replaceChildren(schedaAgente(pm), el("p", {}, `${pm.compito}, su tutta la linea.`));
+
+    const mie = voci.filter((v) => v.tappa.tocca === "persona");
+    const loro = voci.filter((v) => v.tappa.tocca === "agente");
+    $("t-tocca").textContent = mie.length ? `Tocca a te: ${mie.length}` : "Tocca a te";
+    $("decisioni").replaceChildren(...(mie.length ? mie.map(rigaDecisione) : [el("li", { class: "vuoto" }, "Nessuna decisione in sospeso.")]));
+    // Un'esecuzione senza numero non si può abbinare a una issue: si mostra da sola.
+    const sole = dati.esecuzioni.filter((e) => e.stato !== "completed" && !voci.some((v) => v.numero === L.numeroDi(e)))
+      .flatMap((e) => L.RUOLI.filter((r) => L.percorsoWorkflow(r.id) === e.workflow).map((r) => rigaEsecuzione(r, e)));
+    const righe = [...loro.map(rigaLavoro), ...sole];
+    $("lavori").replaceChildren(...(righe.length ? righe : [el("li", { class: "vuoto" }, "Nessun agente è al lavoro.")]));
+  }
+
+  function rigaDecisione(v) {
+    const agenti = v.tappa.avvia.map((id) => L.RUOLI.find((r) => r.id === id));
+    return el("li", {},
+      el("div", {}, titolo(v), el("p", {}, `${v.tappa.testo}. Aggiornata ${quando(v.aggiornata)}.`)),
+      el("span", { class: "azioni" }, ...agenti.map((r) => {
+        if (!dati.installati.includes(r.id)) return el("span", { class: "nota" }, `${r.ruolo} non è ancora attivo`);
+        // Se il numero manca, l'esecuzione potrebbe riguardare proprio questa voce.
+        const incerta = dati.esecuzioni.some((e) => e.workflow === L.percorsoWorkflow(r.id) && e.stato !== "completed" && !L.numeroDi(e));
+        if (incerta) return el("span", { class: "nota" }, `${nomeDi(r)} è già al lavoro`);
+        return el("button", { type: "button", onclick: () => apriAvvio(r, v) }, ritrattoDi(r), `Avvia ${nomeDi(r)}`);
+      })));
+  }
+
+  function rigaLavoro(v) {
+    const r = L.RUOLI.find((x) => x.id === v.tappa.dove);
+    return el("li", {}, ritrattoDi(r), el("div", {}, titolo(v), el("p", {}, `${nomeDi(r)}: ${v.tappa.testo.toLowerCase()}, ${quando(v.aggiornata)}.`)));
+  }
+
+  function rigaEsecuzione(r, e) {
+    return el("li", {}, ritrattoDi(r), el("div", {},
+      el("a", { href: e.url, target: "_blank", rel: "noopener" }, `${nomeDi(r)} è al lavoro`),
+      el("p", {}, `Avviato ${quando(e.data)}.`)));
+  }
+
+  /* Avvisi */
+  function avvisa(testo, link) {
+    $("avviso").replaceChildren(testo, ...(link ? [" ", el("a", { href: link.url, target: link.fuori && "_blank", rel: "noopener" }, link.testo)] : []));
+    $("avviso").hidden = false;
+  }
+
+  async function aggiorna() {
+    if (inCorso) return;
+    inCorso = true;
+    $("aggiorna").disabled = true;
+    if (!dati) $("stato-dati").textContent = "Leggo il repository…";
+    try {
+      dati = await fonte.carica();
+      disegna();
+      const ora = new Date().toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
+      $("stato-dati").textContent = esempio ? "Dati di esempio: le modifiche non arrivano al repository" : `${fonte.repo}, aggiornato alle ${ora}`;
+      if (!esempio && !dati.installati.length && $("avviso").hidden) {
+        avvisa("Gli agenti non sono ancora sul ramo main: compariranno qui dopo il merge della loro pull request.", { url: "?esempio", testo: "Guarda con dati di esempio" });
+      }
+    } catch (e) {
+      avvisa(e.message);
+      if (!dati) $("stato-dati").textContent = "Dati non disponibili";
+    } finally {
+      inCorso = false;
+      $("aggiorna").disabled = false;
+    }
+  }
+
+  function disegnaCollegamento() {
+    $("collega").textContent = fonte.collegato() ? "Scollega GitHub" : "Collega GitHub";
+  }
+
+  /* Le tre finestre condividono lo stesso invio: blocca il pulsante, mostra l'errore, chiude se riesce. */
+  function invio(modulo, pulsante, errore, azione) {
+    $(modulo).addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      if ($(pulsante).disabled) return;
+      $(errore).textContent = "";
+      $(pulsante).disabled = true;
+      try {
+        await azione();
+        $(modulo).closest("dialog").close();
+      } catch (e) {
+        $(errore).textContent = e.message;
+      } finally {
+        $(pulsante).disabled = false;
+      }
+    });
+  }
+
+  /* Nome, avatar e modello */
+  let scelta = null;
+
+  function mostraScelta() {
+    const src = scelta.immagine || (scelta.avatar && fonte.urlAvatar(scelta.avatar));
+    $("da-anteprima").replaceChildren(ritratto($("da-nome").value.trim() || scelta.ruolo.ruolo, src));
+    for (const b of $("da-avatar").children) b.setAttribute("aria-pressed", String(!scelta.immagine && b.dataset.file === scelta.avatar));
+  }
+
+  function notaModello() {
+    $("da-nota-modello").textContent = L.MODELLI.find((m) => m.id === $("da-modello").value)?.caro
+      ? "Costa di più: può raggiungere il tetto di 2 $ e fermarsi prima di finire." : "";
+  }
+
+  function apriAgente(r) {
+    const p = dati.profili[r.id];
+    const s = statoDi(r);
+    const modificabile = !!p;
+    scelta = { ruolo: r, avatar: p?.avatar || "", immagine: "" };
+    $("da-ruolo").textContent = r.ruolo;
+    $("da-compito").textContent = `${r.compito}.`;
+    $("da-nome").value = p?.nome || "";
+    $("da-file").value = "";
+    $("da-modello").value = p?.modello || "";
+    notaModello();
+    $("da-errore").textContent = "";
+    $("da-avatar").replaceChildren(...dati.avatar.map((file) => el("button", {
+      type: "button", "data-file": file, "aria-label": `Avatar ${file.replace(".png", "").replaceAll("-", " ")}`,
+      onclick: () => { Object.assign(scelta, { avatar: file, immagine: "" }); mostraScelta(); },
+    }, ritratto("?", fonte.urlAvatar(file)))));
+    $("da-ultima").replaceChildren(s.testo, s.ultima ? `, ${quando(s.ultima.data)}. ` : ".",
+      s.ultima?.url ? el("a", { href: s.ultima.url, target: "_blank", rel: "noopener" }, "Apri l'esecuzione") : "");
+    $("da-nota").textContent = !modificabile
+      ? "Il profilo non è ancora sul ramo main. Potrai modificarlo dopo il merge degli agenti."
+      : fonte.collegato() ? "" : "Per salvare ti chiederò prima di collegare GitHub.";
+    for (const id of ["da-nome", "da-file", "da-modello", "da-salva"]) $(id).disabled = !modificabile;
+    mostraScelta();
+    $("d-agente").showModal();
+  }
+
+  /* Ritaglia al centro e riduce a 256 px, come gli avatar già presenti. */
+  async function preparaImmagine(file) {
+    let bitmap;
+    try { bitmap = await createImageBitmap(file); } catch { throw new Error("Non riesco a leggere questa immagine. Usa un file PNG, JPEG o WebP."); }
+    const lato = Math.min(bitmap.width, bitmap.height);
+    const tela = el("canvas", { width: 256, height: 256 });
+    const c = tela.getContext("2d");
+    c.imageSmoothingQuality = "high";
+    c.drawImage(bitmap, (bitmap.width - lato) / 2, (bitmap.height - lato) / 2, lato, lato, 0, 0, 256, 256);
+    bitmap.close();
+    return tela.toDataURL("image/png");
+  }
+
+  $("da-modello").replaceChildren(el("option", { value: "", disabled: true, hidden: true }, "Scegli un modello"),
+    ...L.MODELLI.map((m) => el("option", { value: m.id }, `${m.nome}, ${m.nota}`)));
+  $("da-modello").addEventListener("change", notaModello);
+  $("da-nome").addEventListener("input", () => { $("da-errore").textContent = ""; mostraScelta(); });
+  $("da-file").addEventListener("change", async (ev) => {
+    const file = ev.target.files[0];
+    const mia = scelta;
+    if (!file) return;
+    try {
+      const immagine = await preparaImmagine(file);
+      if (scelta !== mia) return;
+      // Un nome di file nuovo evita che GitHub mostri la vecchia immagine.
+      Object.assign(scelta, { immagine, avatar: `${mia.ruolo.id}-${Date.now()}.png` });
+      $("da-errore").textContent = "";
+      mostraScelta();
+    } catch (e) {
+      $("da-errore").textContent = e.message;
+    }
+  });
+
+  invio("f-agente", "da-salva", "da-errore", async () => {
+    const { ruolo, avatar, immagine } = scelta;
+    const nome = $("da-nome").value;
+    const modello = $("da-modello").value;
+    const errore = L.controllaNome(nome);
+    if (errore) throw new Error(errore);
+    const prima = dati.profili[ruolo.id];
+    if (nome.trim() === prima.nome && avatar === prima.avatar && modello === prima.modello && !immagine) return;
+    if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho salvato: GitHub non è collegato.");
+    const esito = await fonte.salvaProfilo(ruolo.id, { nome, avatar, modello, immagine });
+    if (esito.pr) avvisa("Il ramo main è protetto, quindi ho aperto una pull request. La modifica vale dopo il merge.", { url: esito.pr, testo: "Apri la pull request", fuori: true });
+    else avvisa(`Profilo salvato: ${nome.trim()}, ${ruolo.ruolo}, usa ${L.MODELLI.find((m) => m.id === modello).nome}.`);
+    await aggiorna();
+  });
+
+  /* Avvio di un agente */
+  let avvio = null;
+  function apriAvvio(r, v) {
+    avvio = { r, v };
+    $("dv-titolo").textContent = `Avviare ${nomeDi(r)}?`;
+    $("dv-voce").textContent = `${r.compito}: «${v.titolo}».`;
+    $("dv-costo").textContent = `${modelloDi(r) ? `Usa ${modelloDi(r).nome}. ` : ""}${COSTO}`;
+    $("dv-errore").textContent = "";
+    $("d-avvia").showModal();
+  }
+  invio("f-avvia", "dv-si", "dv-errore", async () => {
+    const { r, v } = avvio;
+    if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho avviato l'agente: GitHub non è collegato.");
+    await fonte.avvia(r, v);
+    avvisa(`${nomeDi(r)} è stato avviato su «${v.titolo}».`);
+    await aggiorna();
+  });
+
+  /* Collegamento */
+  function chiediCollegamento() {
+    $("dc-token").value = "";
+    $("dc-errore").textContent = "";
+    $("d-collega").showModal();
+    return new Promise((ok) => $("d-collega").addEventListener("close", () => ok(fonte.collegato()), { once: true }));
+  }
+  invio("f-collega", "dc-si", "dc-errore", async () => {
+    const token = $("dc-token").value.trim();
+    if (!token) throw new Error("Incolla il token.");
+    await fonte.collega(token, $("dc-ricorda").checked);
+    $("dc-token").value = "";
+    disegnaCollegamento();
+  });
+  $("collega").addEventListener("click", async () => {
+    if (fonte.collegato()) { fonte.scollega(); disegnaCollegamento(); }
+    else if (await chiediCollegamento()) aggiorna();
+  });
+
+  for (const b of document.querySelectorAll("[data-chiudi]")) b.addEventListener("click", () => b.closest("dialog").close());
+  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; aggiorna(); });
+  if (esempio) {
+    $("collega").hidden = $("nuova").hidden = true;
+  } else {
+    $("nuova").href = fonte.urlNuova;
+    $("dc-crea").href = fonte.urlToken;
+    $("dc-repo").textContent = fonte.repo;
+    disegnaCollegamento();
+    // Senza accesso GitHub consente 60 letture l'ora: in quel caso si aggiorna solo a mano.
+    setInterval(() => { if (fonte.collegato() && !document.hidden && !document.querySelector("dialog[open]")) aggiorna(); }, 60000);
+  }
+  aggiorna();
+})();
