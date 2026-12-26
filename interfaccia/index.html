@@ -54,6 +54,11 @@
       <legend>Oppure scegli un avatar</legend>
       <div id="da-avatar"></div>
     </fieldset>
+    <div>
+      <label for="da-modello">Modello AI</label>
+      <select id="da-modello"></select>
+      <p id="da-nota-modello" class="nota"></p>
+    </div>
     <p id="da-ultima"></p>
     <p id="da-errore" class="errore" role="alert"></p>
     <p id="da-nota" class="nota"></p>
@@ -80,7 +85,7 @@
 <dialog id="d-collega" aria-labelledby="dc-titolo">
   <form id="f-collega" method="dialog">
     <h2 id="dc-titolo">Collega GitHub</h2>
-    <p>Serve per salvare nomi e avatar e per avviare gli agenti. Per guardare non serve.</p>
+    <p>Serve per salvare le modifiche e per avviare gli agenti. Per guardare non serve.</p>
     <ol>
       <li><a id="dc-crea" target="_blank" rel="noopener">Crea un token su GitHub</a>. I permessi sono già impostati.</li>
       <li>In «Repository access» scegli «Only select repositories» e seleziona <strong id="dc-repo"></strong>.</li>

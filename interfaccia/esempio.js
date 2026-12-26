@@ -8,7 +8,7 @@
   const lancio = (id, stato, conclusione, minuti, titolo) => ({ titolo, workflow: L.percorsoWorkflow(id), stato, conclusione, url: "", data: fa(minuti) });
   const caricate = {};
   const dati = {
-    profili: Object.fromEntries(L.RUOLI.map(({ id }) => [id, { nome: nomi[id], avatar: `${id}.png` }])),
+    profili: Object.fromEntries(L.RUOLI.map(({ id }) => [id, { nome: nomi[id], avatar: `${id}.png`, modello: { architect: "opus", "project-manager": "haiku" }[id] || "sonnet" }])),
     avatar: L.RUOLI.map(({ id }) => `${id}.png`),
     installati: ["product-manager", "architect", "reviewer", "devops", "project-manager"],
     voci: [
@@ -24,10 +24,10 @@
     esempio: true,
     collegato: () => true,
     carica: async () => structuredClone(dati),
-    async salvaProfilo(id, { nome, avatar, immagine }) {
-      L.scriviProfilo({ nome, avatar });
+    async salvaProfilo(id, { nome, avatar, modello, immagine }) {
+      L.scriviProfilo({ nome, avatar, modello });
       if (immagine) { caricate[avatar] = immagine; dati.avatar.push(avatar); }
-      dati.profili[id] = { nome: nome.trim(), avatar };
+      dati.profili[id] = { nome: nome.trim(), avatar, modello };
       return {};
     },
     async avvia(ruolo, { numero }) {

@@ -17,6 +17,16 @@
     { id: "project-manager", ruolo: "Project Manager", compito: "Dice a che punto è il lavoro e che cosa lo blocca", etichetta: "agente-coordina", su: "issue" },
   ];
 
+  // I valori ammessi sono quelli letti da .github/workflows/shared/modello.md.
+  const MODELLI = [
+    { id: "haiku", nome: "Haiku", nota: "il più economico" },
+    { id: "sonnet", nome: "Sonnet", nota: "equilibrato" },
+    { id: "opus", nome: "Opus", nota: "più capace", caro: true },
+    { id: "fable", nome: "Fable", nota: "il più capace e costoso", caro: true },
+  ];
+  const MODELLO_BASE = "sonnet";
+  const modelloValido = (id) => MODELLI.some((m) => m.id === id);
+
   const CARTELLA = ".github/agenti/";
   const percorsoProfilo = (id) => `${CARTELLA}${id}.md`;
   const percorsoAvatar = (file) => `${CARTELLA}avatar/${file}`;
@@ -36,17 +46,21 @@
   function leggiProfilo(testo) {
     const nome = /^Nome:[ \t]*(.+?)[ \t]*$/m.exec(testo)?.[1] ?? "";
     const avatar = /^Avatar:[ \t]*(.+?)[ \t]*$/m.exec(testo)?.[1] ?? "";
+    const modello = (/^Modello:[ \t]*(.+?)[ \t]*$/m.exec(testo)?.[1] ?? "").toLowerCase();
     return {
       nome: controllaNome(nome) ? "" : nome,
       avatar: avatarValido(avatar) ? avatar : "",
+      // Senza la riga l'agente usa il modello di base; un valore sbagliato lo ferma.
+      modello: modello ? (modelloValido(modello) ? modello : "") : MODELLO_BASE,
     };
   }
 
-  function scriviProfilo({ nome, avatar }) {
+  function scriviProfilo({ nome, avatar, modello }) {
     const errore = controllaNome(nome);
     if (errore) throw new Error(errore);
     if (!avatarValido(avatar)) throw new Error("Il file dell'avatar non è valido.");
-    return `Nome: ${nome.trim()}\nAvatar: ${avatar}\n`;
+    if (!modelloValido(modello)) throw new Error("Scegli un modello AI.");
+    return `Nome: ${nome.trim()}\nAvatar: ${avatar}\nModello: ${modello}\n`;
   }
 
   function numeroDi(esecuzione) {
@@ -88,5 +102,5 @@
     return { stato: "errore", testo: "Ultimo avvio non riuscito", ultima };
   }
 
-  return { RUOLI, percorsoProfilo, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, tappa, numeroDi, statoAgente };
+  return { RUOLI, MODELLI, percorsoProfilo, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, tappa, numeroDi, statoAgente };
 });

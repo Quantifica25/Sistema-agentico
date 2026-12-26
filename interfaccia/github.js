@@ -95,8 +95,8 @@
   }
 
   /* Un solo commit con profilo e immagine. Se il ramo è protetto apre una pull request. */
-  async function salvaProfilo(id, { nome, avatar, immagine }) {
-    const testo = L.scriviProfilo({ nome, avatar });
+  async function salvaProfilo(id, { nome, avatar, modello, immagine }) {
+    const testo = L.scriviProfilo({ nome, avatar, modello });
     const ramo = await chiama(`${BASE}/branches/${RAMO}`);
     const file = [{ path: L.percorsoProfilo(id), mode: "100644", type: "blob", content: testo }];
     if (immagine) {
@@ -105,7 +105,7 @@
     }
     const albero = await chiama(`${BASE}/git/trees`, { metodo: "POST", corpo: { base_tree: ramo.commit.commit.tree.sha, tree: file } });
     const ruolo = L.RUOLI.find((r) => r.id === id).ruolo;
-    const titolo = `Aggiorna nome e avatar: ${ruolo}`;
+    const titolo = `Aggiorna il profilo dell'agente: ${ruolo}`;
     const commit = await chiama(`${BASE}/git/commits`, { metodo: "POST", corpo: { message: titolo, tree: albero.sha, parents: [ramo.commit.sha] } });
     if (!ramo.protected) {
       await chiama(`${BASE}/git/refs/heads/${RAMO}`, { metodo: "PATCH", corpo: { sha: commit.sha } });
@@ -138,7 +138,7 @@
   }
 
   const parametri = new URLSearchParams({
-    name: "Interfaccia Sistema agentico", description: "Nomi, avatar e avvio degli agenti", target_name: PROPRIETARIO,
+    name: "Interfaccia Sistema agentico", description: "Profili e avvio degli agenti", target_name: PROPRIETARIO,
     expires_in: "90", contents: "write", issues: "write", pull_requests: "write", actions: "read",
   });
 

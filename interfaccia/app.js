@@ -35,6 +35,8 @@
     return ritratto(nomeDi(r), file && fonte.urlAvatar(file));
   };
 
+  const modelloDi = (r) => L.MODELLI.find((m) => m.id === dati?.profili[r.id]?.modello);
+
   function quando(iso) {
     const minuti = Math.round((Date.now() - new Date(iso)) / 60000);
     if (minuti < 1) return "adesso";
@@ -52,8 +54,9 @@
       ritrattoDi(r),
       el("strong", {}, nomeDi(r)),
       el("span", { class: "ruolo" }, r.ruolo),
+      dati.profili[r.id] && el("span", { class: "modello" }, modelloDi(r)?.nome || "Modello non valido"),
       el("span", { class: "stato" }, s.testo),
-      el("span", { class: "nascosto" }, "Modifica nome e avatar"));
+      el("span", { class: "nascosto" }, "Modifica nome, avatar e modello"));
   }
 
   function titolo(v) {
@@ -165,13 +168,18 @@
     });
   }
 
-  /* Nome e avatar */
+  /* Nome, avatar e modello */
   let scelta = null;
 
   function mostraScelta() {
     const src = scelta.immagine || (scelta.avatar && fonte.urlAvatar(scelta.avatar));
     $("da-anteprima").replaceChildren(ritratto($("da-nome").value.trim() || scelta.ruolo.ruolo, src));
     for (const b of $("da-avatar").children) b.setAttribute("aria-pressed", String(!scelta.immagine && b.dataset.file === scelta.avatar));
+  }
+
+  function notaModello() {
+    $("da-nota-modello").textContent = L.MODELLI.find((m) => m.id === $("da-modello").value)?.caro
+      ? "Costa di più: può raggiungere il tetto di 2 $ e fermarsi prima di finire." : "";
   }
 
   function apriAgente(r) {
@@ -183,6 +191,8 @@
     $("da-compito").textContent = `${r.compito}.`;
     $("da-nome").value = p?.nome || "";
     $("da-file").value = "";
+    $("da-modello").value = p?.modello || "";
+    notaModello();
     $("da-errore").textContent = "";
     $("da-avatar").replaceChildren(...dati.avatar.map((file) => el("button", {
       type: "button", "data-file": file, "aria-label": `Avatar ${file.replace(".png", "").replaceAll("-", " ")}`,
@@ -193,7 +203,7 @@
     $("da-nota").textContent = !modificabile
       ? "Il profilo non è ancora sul ramo main. Potrai modificarlo dopo il merge degli agenti."
       : fonte.collegato() ? "" : "Per salvare ti chiederò prima di collegare GitHub.";
-    for (const id of ["da-nome", "da-file", "da-salva"]) $(id).disabled = !modificabile;
+    for (const id of ["da-nome", "da-file", "da-modello", "da-salva"]) $(id).disabled = !modificabile;
     mostraScelta();
     $("d-agente").showModal();
   }
@@ -211,6 +221,9 @@
     return tela.toDataURL("image/png");
   }
 
+  $("da-modello").replaceChildren(el("option", { value: "", disabled: true, hidden: true }, "Scegli un modello"),
+    ...L.MODELLI.map((m) => el("option", { value: m.id }, `${m.nome}, ${m.nota}`)));
+  $("da-modello").addEventListener("change", notaModello);
   $("da-nome").addEventListener("input", () => { $("da-errore").textContent = ""; mostraScelta(); });
   $("da-file").addEventListener("change", async (ev) => {
     const file = ev.target.files[0];
@@ -231,14 +244,15 @@
   invio("f-agente", "da-salva", "da-errore", async () => {
     const { ruolo, avatar, immagine } = scelta;
     const nome = $("da-nome").value;
+    const modello = $("da-modello").value;
     const errore = L.controllaNome(nome);
     if (errore) throw new Error(errore);
     const prima = dati.profili[ruolo.id];
-    if (nome.trim() === prima.nome && avatar === prima.avatar && !immagine) return;
+    if (nome.trim() === prima.nome && avatar === prima.avatar && modello === prima.modello && !immagine) return;
     if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho salvato: GitHub non è collegato.");
-    const esito = await fonte.salvaProfilo(ruolo.id, { nome, avatar, immagine });
+    const esito = await fonte.salvaProfilo(ruolo.id, { nome, avatar, modello, immagine });
     if (esito.pr) avvisa("Il ramo main è protetto, quindi ho aperto una pull request. La modifica vale dopo il merge.", { url: esito.pr, testo: "Apri la pull request", fuori: true });
-    else avvisa(`Salvato: ${ruolo.ruolo} ora si chiama ${nome.trim()}.`);
+    else avvisa(`Profilo salvato: ${nome.trim()}, ${ruolo.ruolo}, usa ${L.MODELLI.find((m) => m.id === modello).nome}.`);
     await aggiorna();
   });
 
@@ -248,7 +262,7 @@
     avvio = { r, v };
     $("dv-titolo").textContent = `Avviare ${nomeDi(r)}?`;
     $("dv-voce").textContent = `${r.compito}: «${v.titolo}».`;
-    $("dv-costo").textContent = COSTO;
+    $("dv-costo").textContent = `${modelloDi(r) ? `Usa ${modelloDi(r).nome}. ` : ""}${COSTO}`;
     $("dv-errore").textContent = "";
     $("d-avvia").showModal();
   }

@@ -6,16 +6,23 @@ const L = require("./logica.js");
 const voce = (etichette, altro = {}) => ({ pr: false, bozza: false, etichette, ...altro });
 
 test("il profilo scritto si rilegge uguale", () => {
-  const p = { nome: "Perché no? D'Àgata", avatar: "qa-1798319725.png" };
-  assert.equal(L.scriviProfilo(p), "Nome: Perché no? D'Àgata\nAvatar: qa-1798319725.png\n");
+  const p = { nome: "Perché no? D'Àgata", avatar: "qa-1798319725.png", modello: "opus" };
+  assert.equal(L.scriviProfilo(p), "Nome: Perché no? D'Àgata\nAvatar: qa-1798319725.png\nModello: opus\n");
   assert.deepEqual(L.leggiProfilo(L.scriviProfilo(p)), p);
-  assert.deepEqual(L.leggiProfilo("Nome: Bussola\r\nAvatar: a.png\r\n"), { nome: "Bussola", avatar: "a.png" });
+  assert.deepEqual(L.leggiProfilo("Nome: Bussola\r\nAvatar: a.png\r\n"), { nome: "Bussola", avatar: "a.png", modello: "sonnet" });
 });
 
 test("i nomi che potrebbero alterare le istruzioni sono rifiutati", () => {
   for (const n of ["", "   ", "a\nb", "a\u2028b", "a\u202eb", "<b>", "${{ x }}", "`x`", "*x*", "[x]", "x".repeat(41)]) assert.notEqual(L.controllaNome(n), "", JSON.stringify(n));
   assert.equal(L.controllaNome("x".repeat(40)), "");
-  assert.throws(() => L.scriviProfilo({ nome: "a\nAvatar: b.png", avatar: "a.png" }));
+  assert.throws(() => L.scriviProfilo({ nome: "a\nAvatar: b.png", avatar: "a.png", modello: "sonnet" }));
+});
+
+test("il modello è uno di quelli ammessi", () => {
+  assert.equal(L.leggiProfilo("Nome: A\nModello: Opus \n").modello, "opus");
+  assert.equal(L.leggiProfilo("Nome: A\nModello:\n").modello, "sonnet");
+  assert.equal(L.leggiProfilo("Nome: A\nModello: gpt\n").modello, "");
+  assert.throws(() => L.scriviProfilo({ nome: "A", avatar: "a.png", modello: "gpt" }));
 });
 
 test("l'avatar è solo un nome di file PNG", () => {
