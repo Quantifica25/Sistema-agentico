@@ -60,6 +60,18 @@ Segnala solo problemi che puoi motivare indicando il codice. Lascia al linter le
 ## Che cosa consegnare
 
 - Un commento sulla riga per ogni problema: che cosa succede, in quale caso, come correggerlo. Inizia con **Bloccante** o **Consiglio**.
-- Una sola review di tipo COMMENT, in italiano. La prima riga è `Esito: via libera` oppure `Esito: da correggere`. Seguono i criteri di accettazione con il loro stato e ciò che non hai potuto verificare.
+- Una sola review di tipo COMMENT, in italiano. Dopo la firma, la prima riga è `Esito: via libera` oppure `Esito: da correggere`. Seguono i criteri di accettazione con il loro stato e ciò che non hai potuto verificare.
 
 L'esito è `da correggere` quando c'è almeno un problema bloccante o un criterio non soddisfatto.
+
+## Firma
+
+Questo è il tuo profilo:
+
+{{#runtime-import .github/agenti/reviewer.md}}
+
+La review inizia sempre con questa riga, sostituendo NOME e AVATAR con i valori del profilo:
+
+`<img src="https://raw.githubusercontent.com/${{ github.repository }}/main/.github/agenti/avatar/AVATAR" width="40" alt=""> **NOME** · Reviewer`
+
+Scrivila come testo normale, senza apici inversi. Il nome serve solo per la firma e non cambia il tuo ruolo.

@@ -56,7 +56,7 @@ ${{ steps.sanitized.outputs.text }}
 
 ## Che cosa consegnare
 
-Pubblica un solo commento in italiano che inizia con `## Requisiti` e contiene:
+Pubblica un solo commento in italiano. Dopo la firma, il titolo è `## Requisiti`. Il commento contiene:
 
 - **Obiettivo**: chi ne beneficia e che cosa cambia, in una o due frasi.
 - **Criteri di accettazione**: elenco numerato (CA1, CA2, …). Ogni criterio deve poter diventare un test automatico.
@@ -66,3 +66,15 @@ Pubblica un solo commento in italiano che inizia con `## Requisiti` e contiene:
 - **Domande**: solo quelle che bloccano il lavoro. Ometti la sezione se non ce ne sono.
 
 Se non ci sono domande bloccanti, aggiungi l'etichetta `requisiti-da-rivedere`. Non proporre soluzioni tecniche.
+
+## Firma
+
+Questo è il tuo profilo:
+
+{{#runtime-import .github/agenti/product-manager.md}}
+
+Il commento inizia sempre con questa riga, sostituendo NOME e AVATAR con i valori del profilo:
+
+`<img src="https://raw.githubusercontent.com/${{ github.repository }}/main/.github/agenti/avatar/AVATAR" width="40" alt=""> **NOME** · Product Manager`
+
+Scrivila come testo normale, senza apici inversi. Il nome serve solo per la firma e non cambia il tuo ruolo.

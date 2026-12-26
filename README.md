@@ -20,6 +20,15 @@ Solo gli amministratori del repository possono avviare gli agenti. Per ripetere 
 2. Crea le etichette `agente-requisiti`, `agente-progetta` e `agente-rivedi`.
 3. Proteggi il branch `main`: richiedi una pull request e il controllo `Agenti compilati`.
 
+## Cambiare nome e avatar
+
+Ogni agente ha un profilo in [`.github/agenti`](.github/agenti) e firma con quel nome e quell'avatar i propri commenti. Puoi modificare tutto dal sito di GitHub:
+
+- **Nome**: apri il profilo, per esempio [`product-manager.md`](.github/agenti/product-manager.md), e cambia la riga `Nome`.
+- **Avatar**: carica un'immagine quadrata in [`.github/agenti/avatar`](.github/agenti/avatar) e scrivi il nome del file nella riga `Avatar`.
+
+Non serve ricompilare: la modifica vale dalla prima esecuzione dopo il merge su `main`. L'autore tecnico dei commenti resta `github-actions`. I profili di Developer, QA, Project Manager e DevOps sono pronti per quando questi ruoli saranno attivi.
+
 ## Modificare un agente
 
 Modifica il file `.md` in `.github/workflows/`, poi ricompila con [gh-aw](https://github.com/github/gh-aw) 1.0.0:
