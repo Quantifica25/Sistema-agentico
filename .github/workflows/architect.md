@@ -1,5 +1,6 @@
 ---
 name: Architect
+run-name: "Architect #${{ github.event.issue.number || inputs.item_number }}"
 description: Legge i requisiti e il codice, poi propone un piano tecnico da approvare.
 on:
   label_command:

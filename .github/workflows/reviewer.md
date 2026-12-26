@@ -1,5 +1,6 @@
 ---
 name: Reviewer
+run-name: "Reviewer #${{ github.event.pull_request.number || inputs.item_number }}"
 description: Confronta una pull request con il piano approvato e segnala i problemi, senza modificare il codice.
 on:
   label_command:

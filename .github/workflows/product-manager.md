@@ -1,5 +1,6 @@
 ---
 name: Product Manager
+run-name: "Product Manager #${{ github.event.issue.number || inputs.item_number }}"
 description: Trasforma una idea scritta in una issue in requisiti verificabili e compiti di sviluppo.
 on:
   label_command:
