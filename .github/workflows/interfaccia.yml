@@ -1,7 +1,10 @@
 name: Interfaccia
 
 on:
+  # Le pull request aperte dagli agenti non avviano i controlli da sole. Partono
+  # quando una persona applica un'etichetta o segna la pull request come pronta.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     paths: ["interfaccia/**", ".github/workflows/interfaccia.yml"]
 
 permissions:
