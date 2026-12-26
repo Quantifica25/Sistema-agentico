@@ -32,7 +32,7 @@ jobs:
       - name: Controlla che i file generati siano aggiornati
         run: |
           git add --all
-          if ! git diff --cached --exit-code --stat; then
+          if ! git diff --cached --exit-code; then
             echo "::error::I file .lock.yml non corrispondono alle sorgenti. Ricompila gli agenti e includi i file generati nel commit."
             exit 1
           fi
