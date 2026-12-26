@@ -71,10 +71,15 @@
     return profili;
   }
 
-  const voceDa = (v) => ({
-    numero: v.number, titolo: v.title, url: v.html_url, pr: !!v.pull_request, bozza: !!v.draft,
-    etichette: v.labels.map((e) => e.name), chiude: v.pull_request ? L.issueChiuse(v.body) : [], aggiornata: v.updated_at,
-  });
+  const voceDa = (v) => {
+    const etichette = v.labels.map((e) => e.name);
+    return {
+      numero: v.number, titolo: v.title, url: v.html_url, pr: !!v.pull_request, bozza: !!v.draft,
+      etichette, chiude: v.pull_request ? L.issueChiuse(v.body) : [], aggiornata: v.updated_at,
+      // Serve solo alle proposte: i testi degli altri arrivano da chiunque e non vanno elaborati.
+      sintesi: etichette.includes("proposta") ? L.sintesi(v.body) : "",
+    };
+  };
 
   // Senza etichette: nessun agente parte.
   async function creaRichiesta(titolo, corpo) {
@@ -160,6 +165,35 @@
   const avvia = (ruolo, voce) =>
     chiama(`${BASE}/issues/${voce.numero}/labels`, { metodo: "POST", corpo: { labels: [ruolo.etichetta] } });
 
+  /* La issue si rilegge prima di scrivere: può essere già stata accettata o chiusa altrove. */
+  async function statoProposta(numero) {
+    const v = await chiama(`${BASE}/issues/${numero}`);
+    if (v.state === "closed") return "gia-chiusa";
+    return v.labels.some((e) => e.name === "proposta") ? "aperta" : "gia-accettata";
+  }
+
+  async function accettaProposta(numero) {
+    const stato = await statoProposta(numero);
+    if (stato !== "aperta") return stato;
+    try {
+      await chiama(`${BASE}/issues/${numero}/labels/proposta`, { metodo: "DELETE" });
+    } catch (e) {
+      // 404: l'etichetta è sparita nel frattempo, oppure il token non può scrivere.
+      const ora = e.codice === 404 ? await statoProposta(numero) : "aperta";
+      if (ora === "aperta") throw e;
+      return ora;
+    }
+    return "fatta";
+  }
+
+  // L'etichetta resta, così la squadra non ripropone ciò che è stato scartato.
+  async function scartaProposta(numero) {
+    const stato = await statoProposta(numero);
+    if (stato !== "aperta") return stato;
+    await chiama(`${BASE}/issues/${numero}`, { metodo: "PATCH", corpo: { state: "closed", state_reason: "not_planned" } });
+    return "fatta";
+  }
+
   async function collega(nuovo, ricorda) {
     const repo = await chiama(BASE, { chiave: nuovo });
     if (!repo.permissions?.push) throw new ErroreGitHub("Questo account non può modificare il repository.", 403);
@@ -180,7 +214,7 @@
   });
 
   window.FonteGitHub = {
-    carica, creaRichiesta, salvaProfilo, leggiPrompt, salvaPrompt, avvia, collega, scollega, urlAvatar,
+    carica, creaRichiesta, salvaProfilo, leggiPrompt, salvaPrompt, avvia, accettaProposta, scartaProposta, collega, scollega, urlAvatar,
     collegato: () => !!token,
     repo: `${PROPRIETARIO}/${REPO}`,
     urlToken: `https://github.com/settings/personal-access-tokens/new?${parametri}`,

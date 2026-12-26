@@ -1,6 +1,7 @@
 (function () {
   "use strict";
   const L = window.Logica;
+  const F = window.Faccina;
   const $ = (id) => document.getElementById(id);
   const esempio = "esempio" in document.documentElement.dataset || new URLSearchParams(location.search).has("esempio");
   const fonte = esempio ? window.FonteEsempio : window.FonteGitHub;
@@ -24,6 +25,9 @@
   let avvisi = 0;
   // Issue appena create: GitHub può impiegare un po' a metterle nell'elenco.
   const create = new Map();
+  // Proposte con una scrittura in corso, e appena risolte: una lettura vecchia non deve riportarle.
+  const inSospeso = new Set();
+  const risolte = new Map();
 
   /* I testi arrivano da issue pubbliche: si inseriscono sempre come testo, mai come HTML. */
   function el(tag, attributi = {}, ...figli) {
@@ -83,7 +87,7 @@
 
   const statoDi = (r) => L.statoAgente(dati.esecuzioni.filter((e) => e.workflow === L.percorsoWorkflow(r.id)), dati.installati.includes(r.id));
 
-  function schedaAgente(r, grado) {
+  function schedaAgente(r, grado, frase) {
     const s = statoDi(r);
     return el("button", { type: "button", class: `agente ${s.stato}`, onclick: () => apriAgente(r) },
       el("span", { class: "volto" }, ritrattoDi(r), iconaStato(s.icona)),
@@ -91,6 +95,7 @@
       el("span", { class: "ruolo" }, grado ? `${r.ruolo}, ${grado.toLowerCase()}` : r.ruolo),
       dati.profili[r.id] && el("span", { class: "modello" }, modelloDi(r)?.nome || "Modello non valido"),
       el("span", { class: "stato" }, testoStato(r, s)),
+      frase && el("span", { class: "frase" }, frase),
       el("span", { class: "nascosto" }, "Modifica nome, avatar, modello e prompt"));
   }
 
@@ -116,18 +121,69 @@
     });
     $("linea").replaceChildren(...linea);
     const pm = L.RUOLI.find((r) => r.id === "project-manager");
-    $("coordina").replaceChildren(schedaAgente(pm, "Supervisore"), el("p", {}, "Affida i compiti alla squadra, controlla le consegne e si ferma quando tocca a te."));
+    $("coordina").replaceChildren(schedaAgente(pm, "Supervisore", "Affida i compiti alla squadra, controlla le consegne e si ferma quando tocca a te."));
 
     const mie = voci.filter((v) => v.tappa.tocca === "persona");
     const ferme = voci.filter((v) => v.tappa.tocca === "nessuno");
     const loro = voci.filter((v) => v.tappa.tocca === "agente");
     $("t-tocca").textContent = mie.length ? `Tocca a te: ${mie.length}` : "Tocca a te";
+    $("t-tocca").classList.toggle("serve", !!mie.length);
     $("decisioni").replaceChildren(...(mie.length + ferme.length ? [...mie, ...ferme].map(rigaDecisione) : [el("li", { class: "vuoto" }, "Nessuna decisione in sospeso.")]));
     // Un'esecuzione senza numero non si può abbinare a una issue: si mostra da sola.
     const sole = dati.esecuzioni.filter((e) => e.stato !== "completed" && !voci.some((v) => v.numero === L.numeroDi(e)))
       .flatMap((e) => L.RUOLI.filter((r) => L.percorsoWorkflow(r.id) === e.workflow).map((r) => rigaEsecuzione(r, e)));
     const righe = [...loro.map(rigaLavoro), ...sole];
     $("lavori").replaceChildren(...(righe.length ? righe : [el("li", { class: "vuoto" }, "Nessun agente è al lavoro.")]));
+    const proposte = voci.filter((v) => v.tappa.tocca === "proposta");
+    $("proposte").replaceChildren(...(proposte.length ? proposte.map(rigaProposta) : [el("li", { class: "vuoto" }, "Nessuna proposta. Arrivano quando la squadra finisce un lavoro.")]));
+  }
+
+  function rigaProposta(v) {
+    const pulsante = (azione, testo, classe) => el("button", {
+      type: "button", class: classe, "data-azione": `${azione}-${v.numero}`, disabled: inSospeso.has(v.numero),
+      onclick: () => risolvi(v, azione),
+    }, testo, el("span", { class: "nascosto" }, ` «${v.titolo}»`));
+    return el("li", {}, el("div", {}, titolo(v), el("p", {}, v.sintesi)),
+      el("span", { class: "azioni" }, pulsante("accetta", "Accetta", "primario"), pulsante("scarta", "Scarta")));
+  }
+
+  async function risolvi(v, azione) {
+    const n = v.numero;
+    if (inSospeso.has(n)) return;
+    inSospeso.add(n);
+    disegna();
+    try {
+      if (!fonte.collegato() && !(await chiediCollegamento())) {
+        throw new Error(`Non ho ${azione === "accetta" ? "accettato" : "scartato"} la proposta: GitHub non è collegato.`);
+      }
+      const esito = await fonte[`${azione}Proposta`](n);
+      const chiusa = esito === "gia-chiusa" || (azione === "scarta" && esito === "fatta");
+      risolte.set(n, { chiusa, fino: Date.now() + 120000 });
+      applicaRisolte();
+      const avvio = `Il lavoro non è partito: per avviarlo scrivi /squadra ${n} in Claude Code.`;
+      if (esito === "gia-chiusa") avvisa(`La issue ${n} era già chiusa: non ho cambiato nulla.`);
+      else if (esito === "gia-accettata") avvisa(`La proposta era già stata accettata${azione === "scarta" ? ": non l'ho scartata" : ""}. ${avvio}`);
+      else if (azione === "accetta") avvisa(esempio ? `Proposta di esempio accettata. Non ho scritto nulla su GitHub. ${avvio}` : `Proposta accettata. ${avvio}`);
+      else if (esempio) avvisa("Proposta di esempio scartata. Non ho scritto nulla su GitHub.");
+      else avvisa("Proposta scartata.", { url: v.url, testo: `Riapri la issue ${n}`, fuori: true });
+    } catch (e) {
+      avvisa(e.message);
+    } finally {
+      inSospeso.delete(n);
+      disegna();
+      // Il pulsante premuto è stato ridisegnato: il focus non deve perdersi, né tornare indietro se è già altrove.
+      if (document.activeElement === document.body) {
+        ($("proposte").querySelector(`[data-azione="${azione}-${n}"]`) || $("t-proposte")).focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function applicaRisolte() {
+    for (const [numero, { chiusa, fino }] of risolte) {
+      if (Date.now() > fino) risolte.delete(numero);
+      else if (chiusa) dati.voci = dati.voci.filter((v) => v.numero !== numero);
+      else dati.voci = dati.voci.map((v) => (v.numero === numero ? { ...v, etichette: v.etichette.filter((e) => e !== "proposta") } : v));
+    }
   }
 
   function rigaDecisione(v) {
@@ -173,6 +229,7 @@
         if (Date.now() > fino || dati.voci.some((v) => v.numero === numero)) create.delete(numero);
         else dati.voci.unshift(voce);
       }
+      applicaRisolte();
       disegna();
       const ora = new Date().toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
       $("stato-dati").textContent = esempio ? "Dati di esempio: le modifiche non arrivano al repository" : `${fonte.repo}, aggiornato alle ${ora}`;
@@ -252,8 +309,45 @@
   function mostraScelta() {
     const src = scelta.immagine || (scelta.avatar && fonte.urlAvatar(scelta.avatar));
     $("da-anteprima").replaceChildren(ritratto($("da-nome").value.trim() || scelta.ruolo.ruolo, src));
-    for (const b of $("da-avatar").children) b.setAttribute("aria-pressed", String(!scelta.immagine && b.dataset.file === scelta.avatar));
+    for (const b of [...$("da-galleria").children, ...$("da-avatar").children]) b.setAttribute("aria-pressed", String(b.dataset.file === scelta.avatar));
   }
+
+  /* Editor della faccina */
+  const NOMI_COLORI = { viso: "Colore del viso", sfondo: "Sfondo", accessorio: "Colore accessorio" };
+
+  function mostraControlli() {
+    for (const t of F.TRATTI) $(`da-t-${t.id}`).value = scelta.faccina[t.id];
+    for (const c of Object.keys(NOMI_COLORI)) $(`da-c-${c}`).value = scelta.faccina.colori[c];
+  }
+
+  function cambiaFaccina() {
+    scelta.avatar = F.nomeFile(scelta.faccina);
+    scelta.immagine = F.png(scelta.faccina);
+    $("da-errore").textContent = "";
+    mostraScelta();
+  }
+
+  $("da-tratti").replaceChildren(...F.TRATTI.map((t) => el("div", {},
+    el("label", { for: `da-t-${t.id}` }, t.nome),
+    el("select", { id: `da-t-${t.id}`, onchange: (ev) => { scelta.faccina[t.id] = Number(ev.target.value); cambiaFaccina(); } },
+      ...t.opzioni.map((nome, i) => el("option", { value: i }, nome))))));
+  $("da-colori").replaceChildren(...Object.entries(NOMI_COLORI).map(([c, nome]) => el("label", {},
+    el("input", { id: `da-c-${c}`, type: "color", oninput: (ev) => { scelta.faccina.colori[c] = ev.target.value.toLowerCase(); cambiaFaccina(); } }),
+    el("span", {}, nome))));
+  $("da-caso").addEventListener("click", () => { scelta.faccina = F.aCaso(); mostraControlli(); cambiaFaccina(); });
+
+  // Un pulsante rotondo della galleria o degli altri avatar.
+  const bottoneAvatar = (file, etichetta, src, scegli) =>
+    el("button", { type: "button", "data-file": file, "aria-label": etichetta, onclick: scegli }, ritratto("?", src));
+
+  // Scegliendo un avatar che è una faccina, i controlli passano ai suoi tratti e si può ritoccarla.
+  $("da-galleria").replaceChildren(...F.GALLERIA.map((faccina) =>
+    bottoneAvatar(F.nomeFile(faccina), F.descrizione(faccina), F.png(faccina), () => {
+      scelta.faccina = structuredClone(faccina);
+      mostraControlli();
+      cambiaFaccina();
+    })));
+  const inGalleria = new Set(F.GALLERIA.map(F.nomeFile));
 
   function notaModello() {
     $("da-nota-modello").textContent = L.MODELLI.find((m) => m.id === $("da-modello").value)?.caro
@@ -264,7 +358,9 @@
     const p = dati.profili[r.id];
     const s = statoDi(r);
     const modificabile = !!p;
-    scelta = { ruolo: r, avatar: p?.avatar || "", immagine: "" };
+    const avatar = p?.avatar || "";
+    scelta = { ruolo: r, avatar, immagine: "", faccina: F.daNome(avatar) || structuredClone(F.PARTENZA[r.id]) };
+    mostraControlli();
     $("da-ruolo").textContent = r.ruolo;
     $("da-compito").textContent = `${r.compito}.`;
     $("da-nome").value = p?.nome || "";
@@ -272,16 +368,23 @@
     $("da-modello").value = p?.modello || "";
     notaModello();
     $("da-errore").textContent = $("da-esito").textContent = "";
-    $("da-avatar").replaceChildren(...dati.avatar.map((file) => el("button", {
-      type: "button", "data-file": file, "aria-label": `Avatar ${file.replace(".png", "").replaceAll("-", " ")}`,
-      onclick: () => { Object.assign(scelta, { avatar: file, immagine: "" }); mostraScelta(); },
-    }, ritratto("?", fonte.urlAvatar(file)))));
+    let faccine = 0;
+    $("da-avatar").replaceChildren(...dati.avatar.filter((file) => !inGalleria.has(file)).map((file) => {
+      const faccina = F.daNome(file);
+      const etichetta = faccina ? `Faccina salvata ${++faccine}` : `Avatar ${file.replace(".png", "").replaceAll("-", " ")}`;
+      return bottoneAvatar(file, etichetta, fonte.urlAvatar(file), () => {
+        Object.assign(scelta, { avatar: file, immagine: "" });
+        if (faccina) { scelta.faccina = F.daNome(file); mostraControlli(); }
+        mostraScelta();
+      });
+    }));
+    $("da-altri").hidden = !$("da-avatar").children.length;
     $("da-ultima").replaceChildren(s.testo, s.ultima ? `, ${quando(s.ultima.data)}. ` : ".",
       s.ultima?.url ? el("a", { href: s.ultima.url, target: "_blank", rel: "noopener" }, "Apri l'esecuzione") : "");
     $("da-nota").textContent = !modificabile
       ? "Il profilo non è ancora sul ramo main. Potrai modificarlo dopo il merge degli agenti."
       : fonte.collegato() ? "" : "Per salvare ti chiederò prima di collegare GitHub.";
-    for (const id of ["da-nome", "da-file", "da-modello", "da-salva"]) $(id).disabled = !modificabile;
+    for (const id of ["da-nome", "da-file", "da-scelte", "da-faccina", "da-modello", "da-salva"]) $(id).disabled = !modificabile;
     mostraScelta();
     $("d-agente").showModal();
   }
@@ -326,9 +429,11 @@
     const errore = L.controllaNome(nome);
     if (errore) throw new Error(errore);
     const prima = dati.profili[ruolo.id];
-    if (nome.trim() === prima.nome && avatar === prima.avatar && modello === prima.modello && !immagine) return;
+    // Un file già nel repository, come una faccina già salvata, non si ricarica.
+    const daCaricare = dati.avatar.includes(avatar) ? "" : immagine;
+    if (nome.trim() === prima.nome && avatar === prima.avatar && modello === prima.modello && !daCaricare) return;
     if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho salvato: GitHub non è collegato.");
-    const esito = await fonte.salvaProfilo(ruolo.id, { nome, avatar, modello, immagine });
+    const esito = await fonte.salvaProfilo(ruolo.id, { nome, avatar, modello, immagine: daCaricare });
     if (esito.pr) avvisa("Il ramo main è protetto, quindi ho aperto una pull request. La modifica vale dopo il merge.", { url: esito.pr, testo: "Apri la pull request", fuori: true });
     else avvisa(`Profilo salvato: ${nome.trim()}, ${ruolo.ruolo}, usa ${L.MODELLI.find((m) => m.id === modello).nome}.`);
     await aggiorna();
@@ -410,6 +515,7 @@
     $("dv-voce").textContent = `${compito}: «${v.titolo}».`;
     $("dv-approva").textContent = r.id === "developer" && !v.pr ? "Se lo avvii, approvi i requisiti e l'architettura." : "";
     $("dv-costo").textContent = `${modelloDi(r) ? `Usa ${modelloDi(r).nome}. ` : ""}${COSTO}`;
+    $("dv-chiave").textContent = `Senza chiave API l'agente su GitHub non può lavorare. In alternativa scrivi /squadra ${v.numero} in Claude Code.`;
     $("dv-errore").textContent = "";
     $("d-avvia").showModal();
   }
@@ -442,7 +548,8 @@
 
   $("avviso-chiudi").addEventListener("click", () => { $("avviso").hidden = true; });
   for (const b of document.querySelectorAll("[data-chiudi]")) b.addEventListener("click", () => b.closest("dialog").close());
-  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; aggiorna(); });
+  // Chi aggiorna a mano vuole vedere GitHub com'è ora, anche una proposta appena riaperta.
+  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); aggiorna(); });
   if (esempio) {
     $("collega").hidden = true;
   } else {
