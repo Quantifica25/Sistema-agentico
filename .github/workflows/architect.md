@@ -13,7 +13,16 @@ permissions:
   pull-requests: read
 strict: true
 engine: claude
-model: sonnet
+model: ${{ needs.modello.outputs.id }}
+imports:
+  - uses: shared/modello.md
+    with:
+      profilo: architect
+jobs:
+  agent:
+    needs: [modello]
+  safe_outputs:
+    needs: [modello]
 timeout-minutes: 20
 max-turns: 40
 max-ai-credits: 200
@@ -34,6 +43,9 @@ safe-outputs:
     max: 1
     create-if-missing: true
   threat-detection:
+    engine:
+      id: claude
+      model: claude-sonnet-5-5
     max-ai-credits: 100
 ---
 

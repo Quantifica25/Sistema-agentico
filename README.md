@@ -37,6 +37,21 @@ Ogni agente ha un profilo in [`.github/agenti`](.github/agenti) e firma con quel
 
 Non serve ricompilare: la modifica vale dalla prima esecuzione dopo il merge su `main`. L'autore tecnico dei commenti resta `github-actions`. I profili di Developer e QA sono pronti per quando questi ruoli saranno attivi.
 
+## Scegliere il modello AI
+
+La riga `Modello` del profilo decide con quale modello Claude lavora l'agente. Ogni agente può averne uno diverso.
+
+| Valore | Modello | Prezzo per milione di token (input / output) |
+| --- | --- | --- |
+| `haiku` | Claude Haiku 5.5 | 0,10 $ / 0,50 $, cinque volte tanto oltre 100.000 token di contesto |
+| `sonnet` | Claude Sonnet 5.5 | 2 $ / 10 $ |
+| `opus` | Claude Opus 5.5 | 4 $ / 20 $ |
+| `fable` | Claude Fable 5.1 | 10 $ / 50 $ |
+
+Senza la riga si usa `sonnet`. Con un valore diverso l'esecuzione si ferma prima di chiamare il modello. Il tetto di 2 $ è uguale per tutti, quindi un modello più costoso può raggiungerlo prima di finire. Il controllo di sicurezza sugli output usa sempre `sonnet`.
+
+Non serve ricompilare. Le versioni esatte e i prezzi sono in [`modello.md`](.github/workflows/shared/modello.md): se li cambi, ricompila.
+
 ## Cambiare permessi, limiti o avvio
 
 Modifica il file `.md` in `.github/workflows/`, poi ricompila con [gh-aw](https://github.com/github/gh-aw) 1.0.0:
