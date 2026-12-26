@@ -5,7 +5,7 @@
   const esempio = "esempio" in document.documentElement.dataset || new URLSearchParams(location.search).has("esempio");
   const fonte = esempio ? window.FonteEsempio : window.FonteGitHub;
   const COSTO = "Può costare fino a 3 $: 2 $ per l'agente e 1 $ per il controllo di sicurezza.";
-  const VARCHI = { requisiti: "Requisiti", piano: "Piano", merge: "Merge" };
+  const VARCHI = { requisiti: "Requisiti", piano: "Architettura", merge: "Merge" };
   const DOPO = { "product-manager": "requisiti", architect: "piano", devops: "merge" };
   let dati = null;
   let inCorso = false;

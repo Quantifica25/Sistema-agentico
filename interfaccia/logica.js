@@ -9,9 +9,9 @@
   // L'ordine è quello della linea di lavoro. `etichetta` avvia l'agente su GitHub.
   const RUOLI = [
     { id: "product-manager", ruolo: "Product Manager", compito: "Trasforma la richiesta in requisiti e compiti", etichetta: "agente-requisiti", su: "issue" },
-    { id: "architect", ruolo: "Architect", compito: "Propone il piano tecnico", etichetta: "agente-progetta", su: "issue" },
-    { id: "qa", ruolo: "QA", compito: "Scrive i test prima del codice" },
-    { id: "developer", ruolo: "Developer", compito: "Scrive il codice finché i test passano" },
+    { id: "architect", ruolo: "Architect", compito: "Progetta l'architettura", etichetta: "agente-progetta", su: "issue" },
+    { id: "developer", ruolo: "Developer", compito: "Scrive il codice e apre la pull request" },
+    { id: "qa", ruolo: "QA", compito: "Verifica il codice rispetto ai requisiti" },
     { id: "reviewer", ruolo: "Reviewer", compito: "Controlla la pull request e segnala i problemi", etichetta: "agente-rivedi", su: "pr" },
     { id: "devops", ruolo: "DevOps", compito: "Verifica che la pull request si possa rilasciare", etichetta: "agente-rilascio", su: "pr" },
     { id: "project-manager", ruolo: "Project Manager", compito: "Dice a che punto è il lavoro e che cosa lo blocca", etichetta: "agente-coordina", su: "issue" },
@@ -71,9 +71,9 @@
         ? persona("reviewer", "Bozza da completare", "reviewer")
         : persona("merge", "Controlla la pull request e decidi il merge", "reviewer", "devops");
     }
-    if (ha("piano-da-approvare")) return persona("piano", "Leggi il piano tecnico e decidi se va bene", "project-manager");
-    if (ha("requisiti-da-rivedere")) return persona("requisiti", "Leggi i requisiti, poi fai partire il piano", "architect", "project-manager");
-    return persona("inizio", "Richiesta nuova", "product-manager");
+    if (ha("piano-da-approvare")) return persona("piano", "Leggi l'architettura e decidi se va bene", "project-manager");
+    if (ha("requisiti-da-rivedere")) return persona("requisiti", "Leggi i requisiti, poi fai partire l'architettura", "architect", "project-manager");
+    return persona("inizio", "Richiesta nuova", "product-manager", "project-manager");
   }
 
   /* `esecuzioni` va dalla più recente alla meno recente. Le esecuzioni saltate
