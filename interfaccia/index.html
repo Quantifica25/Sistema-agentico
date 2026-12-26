@@ -59,12 +59,36 @@
       <select id="da-modello"></select>
       <p id="da-nota-modello" class="nota"></p>
     </div>
+    <div>
+      <button id="da-prompt" type="button">Modifica il prompt</button>
+      <p id="da-esito" class="nota" role="status"></p>
+    </div>
     <p id="da-ultima"></p>
     <p id="da-errore" class="errore" role="alert"></p>
     <p id="da-nota" class="nota"></p>
     <div class="azioni">
       <button type="button" data-chiudi>Annulla</button>
       <button id="da-salva" class="primario" type="submit">Salva</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-prompt" class="largo" aria-labelledby="dp-titolo">
+  <form id="f-prompt" method="dialog" novalidate>
+    <h2 id="dp-titolo"></h2>
+    <p>Il prompt definisce ruolo e compiti dell'agente. La nuova versione vale dal prossimo avvio.</p>
+    <p id="dp-attesa" class="nota"></p>
+    <div>
+      <label for="dp-testo">Prompt</label>
+      <textarea id="dp-testo" rows="18" aria-describedby="dp-aiuto dp-conta"></textarea>
+      <p id="dp-aiuto" class="nota">La parte «In questo progetto» contiene i titoli e le etichette che collegano gli agenti. Cambiala con cautela.</p>
+      <p id="dp-conta" class="nota"></p>
+    </div>
+    <p id="dp-errore" class="errore" role="alert"></p>
+    <div class="azioni">
+      <button id="dp-ripristina" type="button">Torna al testo pubblicato</button>
+      <button type="button" data-chiudi>Chiudi</button>
+      <button id="dp-salva" class="primario" type="submit">Salva</button>
     </div>
   </form>
 </dialog>

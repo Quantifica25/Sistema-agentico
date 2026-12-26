@@ -29,6 +29,7 @@
 
   const CARTELLA = ".github/agenti/";
   const percorsoProfilo = (id) => `${CARTELLA}${id}.md`;
+  const percorsoPrompt = (id) => `${CARTELLA}prompt/${id}.md`;
   const percorsoAvatar = (file) => `${CARTELLA}avatar/${file}`;
   const percorsoWorkflow = (id) => `.github/workflows/${id}.lock.yml`;
 
@@ -63,6 +64,24 @@
     return `Nome: ${nome.trim()}\nAvatar: ${avatar}\nModello: ${modello}\n`;
   }
 
+  const PROMPT_MASSIMO = 20000;
+  const pulisciPrompt = (testo) => `${testo.replace(/\r\n?/g, "\n").trim()}\n`;
+
+  /* Il motore degli agenti interpreta le doppie graffe come comandi e scarta
+     i commenti HTML e l'intestazione tra due righe "---". */
+  function controllaPrompt(testo) {
+    const t = pulisciPrompt(testo);
+    if (!t.trim()) return "Scrivi il prompt: senza testo l'agente non sa che cosa fare.";
+    if (t.length > PROMPT_MASSIMO) return `Il prompt può avere al massimo ${PROMPT_MASSIMO.toLocaleString("it")} caratteri. Ora sono ${t.length.toLocaleString("it")}.`;
+    if (/\{\{|\}\}/.test(t)) return "Togli le doppie parentesi graffe: verrebbero lette come comandi.";
+    if (t.includes("<!--")) return "Togli i commenti «<!--»: l'agente non li leggerebbe.";
+    if (/^---\s*$/m.test(t.split("\n", 1)[0])) return "Togli i trattini dalla prima riga: l'agente non leggerebbe il testo che segue.";
+    if (/[^\P{Cc}\n\t]|[\u202a-\u202e\u2066-\u2069]/u.test(t)) return "Il testo contiene caratteri invisibili non ammessi. Incollalo di nuovo come testo semplice.";
+    return "";
+  }
+
+  const titoloPrompt = (ruolo) => `Aggiorna il prompt dell'agente: ${ruolo}`;
+
   function numeroDi(esecuzione) {
     const n = /#(\d+)$/.exec(esecuzione.titolo);
     return n ? Number(n[1]) : null;
@@ -93,14 +112,21 @@
   /* `esecuzioni` va dalla più recente alla meno recente. Le esecuzioni saltate
      nascono dalle etichette che non riguardano l'agente e non contano. */
   function statoAgente(esecuzioni, installato) {
-    if (!installato) return { stato: "assente", testo: "Non ancora attivo" };
+    if (!installato) return { stato: "assente", icona: "assente", testo: "Non ancora attivo" };
     const ultima = esecuzioni.find((e) => e.conclusione !== "skipped");
-    if (!ultima) return { stato: "attesa", testo: "Pronto, mai avviato" };
-    if (ultima.stato !== "completed") return { stato: "lavoro", testo: "Al lavoro", ultima };
-    if (ultima.conclusione === "success") return { stato: "attesa", testo: "Pronto", ultima };
-    if (ultima.conclusione === "cancelled") return { stato: "attesa", testo: "Ultimo avvio annullato", ultima };
-    return { stato: "errore", testo: "Ultimo avvio non riuscito", ultima };
+    if (!ultima) return { stato: "attesa", icona: "dorme", testo: "Dormiente, mai avviato" };
+    const aperte = esecuzioni.filter((e) => e.stato !== "completed");
+    // Con più esecuzioni aperte conta quella già partita.
+    const viva = aperte.find((e) => e.stato === "in_progress") || aperte[0];
+    if (viva) {
+      return viva.stato === "in_progress"
+        ? { stato: "lavoro", icona: "lavoro", testo: "Al lavoro", ultima: viva }
+        : { stato: "lavoro", icona: "coda", testo: "In partenza", ultima: viva };
+    }
+    if (ultima.conclusione === "success") return { stato: "attesa", icona: "dorme", testo: "Dormiente", ultima };
+    if (ultima.conclusione === "cancelled") return { stato: "attesa", icona: "dorme", testo: "Dormiente, ultimo avvio annullato", ultima };
+    return { stato: "errore", icona: "errore", testo: "Ultimo avvio non riuscito", ultima };
   }
 
-  return { RUOLI, MODELLI, percorsoProfilo, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, tappa, numeroDi, statoAgente };
+  return { RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, tappa, numeroDi, statoAgente };
 });

@@ -7,6 +7,18 @@
   const COSTO = "Può costare fino a 3 $: 2 $ per l'agente e 1 $ per il controllo di sicurezza.";
   const VARCHI = { requisiti: "Requisiti", piano: "Architettura", merge: "Merge" };
   const DOPO = { "product-manager": "requisiti", architect: "piano", devops: "merge" };
+  // Che cosa sta facendo ogni agente quando è al lavoro.
+  const GESTI = {
+    "product-manager": "Scrive i requisiti", architect: "Progetta", developer: "Scrive il codice", qa: "Prova il codice",
+    reviewer: "Rivede il codice", devops: "Controlla il rilascio", "project-manager": "Fa il punto",
+  };
+  const ICONE = {
+    lavoro: ["M7 12h.01", "M12 12h.01", "M17 12h.01"],
+    coda: ["M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0", "M12 8v4l2.5 1.5"],
+    dorme: ["M17.5 14.5A7 7 0 0 1 9.5 6.5a6.5 6.5 0 1 0 8 8z"],
+    errore: ["M12 6.5v7", "M12 17.2h.01"],
+    assente: ["M8 12h8"],
+  };
   let dati = null;
   let inCorso = false;
 
@@ -35,6 +47,26 @@
     return ritratto(nomeDi(r), file && fonte.urlAvatar(file));
   };
 
+  /* Il disegno è decorativo: lo stato è scritto anche a parole sotto il nome. */
+  function iconaStato(tipo) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    for (const d of ICONE[tipo]) {
+      const tratto = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      tratto.setAttribute("d", d);
+      svg.append(tratto);
+    }
+    return el("span", { class: `segno ${tipo}`, "aria-hidden": "true" }, svg);
+  }
+
+  /* Al lavoro si dice che cosa fa, su quale voce e da quanto. */
+  function testoStato(r, s) {
+    if (s.icona !== "lavoro") return s.testo;
+    const n = L.numeroDi(s.ultima);
+    const minuti = Math.max(0, Math.round((Date.now() - new Date(s.ultima.data)) / 60000));
+    return `${GESTI[r.id]}${n ? ` #${n}` : ""}, da ${minuti < 1 ? "meno di un minuto" : `${minuti} min`}`;
+  }
+
   const modelloDi = (r) => L.MODELLI.find((m) => m.id === dati?.profili[r.id]?.modello);
 
   function quando(iso) {
@@ -51,12 +83,12 @@
   function schedaAgente(r) {
     const s = statoDi(r);
     return el("button", { type: "button", class: `agente ${s.stato}`, onclick: () => apriAgente(r) },
-      ritrattoDi(r),
+      el("span", { class: "volto" }, ritrattoDi(r), iconaStato(s.icona)),
       el("strong", {}, nomeDi(r)),
       el("span", { class: "ruolo" }, r.ruolo),
       dati.profili[r.id] && el("span", { class: "modello" }, modelloDi(r)?.nome || "Modello non valido"),
-      el("span", { class: "stato" }, s.testo),
-      el("span", { class: "nascosto" }, "Modifica nome, avatar e modello"));
+      el("span", { class: "stato" }, testoStato(r, s)),
+      el("span", { class: "nascosto" }, "Modifica nome, avatar, modello e prompt"));
   }
 
   function titolo(v) {
@@ -150,7 +182,7 @@
     $("collega").textContent = fonte.collegato() ? "Scollega GitHub" : "Collega GitHub";
   }
 
-  /* Le tre finestre condividono lo stesso invio: blocca il pulsante, mostra l'errore, chiude se riesce. */
+  /* Le finestre condividono lo stesso invio: blocca il pulsante, mostra l'errore, chiude se riesce. */
   function invio(modulo, pulsante, errore, azione) {
     $(modulo).addEventListener("submit", async (ev) => {
       ev.preventDefault();
@@ -193,7 +225,7 @@
     $("da-file").value = "";
     $("da-modello").value = p?.modello || "";
     notaModello();
-    $("da-errore").textContent = "";
+    $("da-errore").textContent = $("da-esito").textContent = "";
     $("da-avatar").replaceChildren(...dati.avatar.map((file) => el("button", {
       type: "button", "data-file": file, "aria-label": `Avatar ${file.replace(".png", "").replaceAll("-", " ")}`,
       onclick: () => { Object.assign(scelta, { avatar: file, immagine: "" }); mostraScelta(); },
@@ -254,6 +286,73 @@
     if (esito.pr) avvisa("Il ramo main è protetto, quindi ho aperto una pull request. La modifica vale dopo il merge.", { url: esito.pr, testo: "Apri la pull request", fuori: true });
     else avvisa(`Profilo salvato: ${nome.trim()}, ${ruolo.ruolo}, usa ${L.MODELLI.find((m) => m.id === modello).nome}.`);
     await aggiorna();
+  });
+
+  /* Prompt. Le bozze restano finché la pagina è aperta. */
+  const bozze = {};
+  let prompt = null;
+
+  function mostraPrompt() {
+    const testo = $("dp-testo").value;
+    const cambiato = !!prompt.sha && L.pulisciPrompt(testo) !== L.pulisciPrompt(prompt.testo);
+    if (cambiato) bozze[prompt.r.id] = { testo, base: prompt.testo, sha: prompt.sha };
+    else delete bozze[prompt.r.id];
+    $("dp-conta").textContent = prompt.sha ? `${testo.length.toLocaleString("it")} caratteri${cambiato ? ", modifica non salvata" : ""}.` : "";
+    $("dp-ripristina").disabled = !cambiato;
+  }
+
+  async function caricaPrompt(r, usaBozza) {
+    const mio = prompt = { r, testo: "", sha: "" };
+    const bozza = usaBozza && bozze[r.id];
+    $("dp-errore").textContent = "";
+    $("dp-conta").textContent = "Leggo il prompt…";
+    $("dp-testo").disabled = $("dp-ripristina").disabled = $("dp-salva").disabled = true;
+    try {
+      // La bozza conserva la versione da cui è partita: così un cambiamento su main viene notato.
+      const letto = bozza ? { testo: bozza.base, sha: bozza.sha } : await fonte.leggiPrompt(r.id);
+      if (prompt !== mio) return;
+      Object.assign(mio, letto);
+      $("dp-testo").value = bozza ? bozza.testo : letto.testo;
+      $("dp-testo").disabled = $("dp-salva").disabled = false;
+      mostraPrompt();
+    } catch (e) {
+      if (prompt !== mio) return;
+      $("dp-conta").textContent = "";
+      $("dp-errore").textContent = e.message;
+    }
+  }
+
+  function apriPrompt(r) {
+    const attesa = dati.voci.find((v) => v.pr && v.titolo === L.titoloPrompt(r.ruolo));
+    $("dp-titolo").textContent = `Prompt di ${nomeDi(r)}`;
+    $("dp-attesa").replaceChildren(...(attesa ? ["C'è già una modifica in attesa del tuo merge: ", el("a", { href: attesa.url, target: "_blank", rel: "noopener" }, `PR ${attesa.numero}`), ". Qui sotto vedi il testo ancora in uso."] : []));
+    $("dp-testo").value = "";
+    $("d-prompt").showModal();
+    caricaPrompt(r, true);
+  }
+
+  $("da-prompt").addEventListener("click", () => apriPrompt(scelta.ruolo));
+  $("dp-testo").addEventListener("input", () => { $("dp-errore").textContent = ""; mostraPrompt(); });
+  $("dp-ripristina").addEventListener("click", () => caricaPrompt(prompt.r, false));
+
+  invio("f-prompt", "dp-salva", "dp-errore", async () => {
+    const mio = prompt;
+    const testo = $("dp-testo").value;
+    const errore = L.controllaPrompt(testo);
+    if (errore) throw new Error(errore);
+    if (L.pulisciPrompt(testo) === L.pulisciPrompt(mio.testo)) return;
+    if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho salvato: GitHub non è collegato.");
+    $("dp-testo").disabled = $("dp-ripristina").disabled = true;
+    try {
+      const esito = await fonte.salvaPrompt(mio.r.id, testo, mio.sha);
+      delete bozze[mio.r.id];
+      $("da-esito").replaceChildren(...(esito.pr
+        ? ["Ho aperto una pull request con il nuovo prompt. Vale dopo il merge. ", el("a", { href: esito.pr, target: "_blank", rel: "noopener" }, "Apri la pull request")]
+        : ["Prompt salvato."]));
+    } finally {
+      if (prompt === mio) $("dp-testo").disabled = $("dp-ripristina").disabled = false;
+    }
+    aggiorna();
   });
 
   /* Avvio di un agente */

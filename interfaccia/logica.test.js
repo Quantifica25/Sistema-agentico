@@ -54,7 +54,39 @@ test("un agente già partito non si può avviare di nuovo", () => {
 test("lo stato dell'agente ignora le esecuzioni saltate", () => {
   const fine = (conclusione) => ({ stato: "completed", conclusione });
   assert.equal(L.statoAgente([], false).stato, "assente");
-  assert.equal(L.statoAgente([fine("skipped")], true).testo, "Pronto, mai avviato");
+  assert.equal(L.statoAgente([fine("skipped")], true).testo, "Dormiente, mai avviato");
   assert.equal(L.statoAgente([fine("skipped"), fine("failure")], true).stato, "errore");
   assert.equal(L.statoAgente([{ stato: "queued", conclusione: null }, fine("failure")], true).stato, "lavoro");
+});
+
+test("il prompt accetta il testo normale e rifiuta quello che l'agente non leggerebbe", () => {
+  for (const t of ["", " \n\t ", "a ${{ secrets.X }}", "{{#runtime-import x}}", "a }} b", "a <!-- b -->", "---\nx: 1\n---\ntesto", "a\u0000b", "a\u202eb", "x".repeat(20000)]) {
+    assert.notEqual(L.controllaPrompt(t), "", JSON.stringify(t.slice(0, 30)));
+  }
+  for (const t of ["# Ruolo\r\n\t- Dato/Quando/Allora: {ok} `x` <b>", "testo\n\n---\n\naltro", "x".repeat(19999), "Perché 👩‍💻"]) assert.equal(L.controllaPrompt(t), "", t.slice(0, 30));
+  assert.equal(L.pulisciPrompt("\r\na\r\nb  \n\n"), "a\nb\n");
+});
+
+test("i prompt del repository si possono salvare dalla pagina senza cambiare", () => {
+  const { readFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  for (const { id } of L.RUOLI) {
+    const testo = readFileSync(join(__dirname, "..", L.percorsoPrompt(id)), "utf8");
+    assert.equal(L.controllaPrompt(testo), "", id);
+    assert.equal(L.pulisciPrompt(testo), testo, id);
+  }
+});
+
+test("l'icona distingue chi lavora, chi sta partendo e chi dorme", () => {
+  const e = (stato, conclusione = null) => ({ stato, conclusione });
+  const icona = (...lista) => L.statoAgente(lista, true).icona;
+  assert.equal(icona(e("in_progress")), "lavoro");
+  assert.equal(icona(e("queued")), "coda");
+  assert.equal(icona(e("queued"), e("in_progress")), "lavoro");
+  assert.equal(icona(e("completed", "success"), e("in_progress")), "lavoro");
+  assert.equal(icona(), "dorme");
+  assert.equal(icona(e("completed", "success")), "dorme");
+  assert.equal(icona(e("completed", "cancelled")), "dorme");
+  assert.equal(icona(e("completed", "timed_out")), "errore");
+  assert.equal(L.statoAgente([], false).icona, "assente");
 });

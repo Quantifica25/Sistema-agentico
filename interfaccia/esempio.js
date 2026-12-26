@@ -20,6 +20,7 @@
     ],
     esecuzioni: [lancio("architect", "in_progress", null, 2, "#16"), lancio("product-manager", "completed", "success", 45, "#14"), lancio("reviewer", "completed", "failure", 170, "#15")],
   };
+  const prompt = Object.fromEntries(L.RUOLI.map(({ id, ruolo, compito }) => [id, `# Ruolo\nNella squadra fai il lavoro di ${ruolo}.\n\n# Responsabilità principali\n1. ${compito}.\n\n# In questo progetto\n- Scrivi in italiano.\n`]));
   window.FonteEsempio = {
     esempio: true,
     collegato: () => true,
@@ -28,6 +29,13 @@
       L.scriviProfilo({ nome, avatar, modello });
       if (immagine) { caricate[avatar] = immagine; dati.avatar.push(avatar); }
       dati.profili[id] = { nome: nome.trim(), avatar, modello };
+      return {};
+    },
+    leggiPrompt: async (id) => ({ testo: prompt[id], sha: prompt[id] }),
+    async salvaPrompt(id, testo) {
+      const errore = L.controllaPrompt(testo);
+      if (errore) throw new Error(errore);
+      prompt[id] = L.pulisciPrompt(testo);
       return {};
     },
     async avvia(ruolo, { numero }) {
