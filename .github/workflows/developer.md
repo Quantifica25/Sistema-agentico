@@ -73,7 +73,7 @@ safe-outputs:
 
 L'elemento #${{ github.event.issue.number || github.event.pull_request.number || inputs.item_number }} del repository ${{ github.repository }}. L'evento che ti ha avviato è `${{ github.event_name }}`:
 
-- `issues`: sviluppa la issue e apri una pull request nuova, collegata alla issue.
+- `issues`: sviluppa la issue e apri una pull request nuova. La descrizione termina sempre con la riga `Fixes #${{ github.event.issue.number || github.event.pull_request.number || inputs.item_number }}`, scritta esattamente così: collega la pull request alla issue e impedisce un secondo avvio sulla stessa issue.
 - `pull_request`: correggi la pull request sul suo branch, partendo dall'ultima `## Validazione` e dall'ultima `## Revisione`, e scrivi la nuova `## Consegna` in un commento.
 
 Una persona ha applicato l'etichetta di avvio: vale come approvazione di requisiti e architettura. Se nella issue mancano `## Requisiti` o `## Architettura`, scrivilo in un commento e fermati. Puoi modificare solo i file in `interfaccia/`.
