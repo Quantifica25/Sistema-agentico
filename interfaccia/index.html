@@ -17,7 +17,10 @@
     <button id="collega" type="button">Collega GitHub</button>
   </div>
 </header>
-<div id="avviso" role="alert" hidden></div>
+<div id="avviso" hidden>
+  <p id="avviso-testo" role="alert"></p>
+  <button id="avviso-chiudi" type="button">Chiudi</button>
+</div>
 <main>
   <section aria-labelledby="t-linea">
     <h2 id="t-linea" class="nascosto">Gli agenti</h2>
@@ -27,7 +30,7 @@
   <section id="tocca" aria-labelledby="t-tocca">
     <div class="testa">
       <h2 id="t-tocca">Tocca a te</h2>
-      <a id="nuova" target="_blank" rel="noopener">Nuova richiesta</a>
+      <button id="nuova" type="button">Nuova richiesta</button>
     </div>
     <ul id="decisioni"></ul>
   </section>
@@ -36,6 +39,30 @@
     <ul id="lavori"></ul>
   </section>
 </main>
+
+<dialog id="d-richiesta" class="largo" aria-labelledby="dr-titolo">
+  <form id="f-richiesta" method="dialog" novalidate>
+    <h2 id="dr-titolo">Nuova richiesta</h2>
+    <p>La richiesta è pubblica: non scrivere segreti o dati riservati.</p>
+    <fieldset id="dr-campi">
+      <label for="dr-nome">Titolo</label>
+      <input id="dr-nome" maxlength="256" autocomplete="off" required>
+      <label for="dr-obiettivo">Che cosa serve</label>
+      <textarea id="dr-obiettivo" rows="4" aria-describedby="dr-aiuto-obiettivo" required></textarea>
+      <p id="dr-aiuto-obiettivo" class="nota">Descrivi il risultato, non la soluzione tecnica.</p>
+      <label for="dr-accettazione">Come capiamo che funziona</label>
+      <textarea id="dr-accettazione" rows="4" aria-describedby="dr-aiuto-accettazione" required></textarea>
+      <p id="dr-aiuto-accettazione" class="nota">Esempi concreti di che cosa deve succedere, uno per riga.</p>
+      <label for="dr-vincoli">Vincoli e parti da non toccare (facoltativo)</label>
+      <textarea id="dr-vincoli" rows="3"></textarea>
+    </fieldset>
+    <p id="dr-errore" class="errore" role="alert"></p>
+    <div class="azioni">
+      <button type="button" data-chiudi>Chiudi</button>
+      <button id="dr-crea" class="primario" type="submit">Crea la richiesta</button>
+    </div>
+  </form>
+</dialog>
 
 <dialog id="d-agente" aria-labelledby="da-ruolo">
   <form id="f-agente" method="dialog" novalidate>
@@ -110,7 +137,7 @@
 <dialog id="d-collega" aria-labelledby="dc-titolo">
   <form id="f-collega" method="dialog">
     <h2 id="dc-titolo">Collega GitHub</h2>
-    <p>Serve per salvare le modifiche e per avviare gli agenti. Per guardare non serve.</p>
+    <p>Serve per creare richieste, salvare le modifiche e avviare gli agenti. Per guardare non serve.</p>
     <ol>
       <li><a id="dc-crea" target="_blank" rel="noopener">Crea un token su GitHub</a>. I permessi sono già impostati.</li>
       <li>In «Repository access» scegli «Only select repositories» e seleziona <strong id="dc-repo"></strong>.</li>

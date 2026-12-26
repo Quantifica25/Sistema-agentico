@@ -13,14 +13,20 @@ header,main>section,#avviso{padding-inline:max(16px,calc((100% - 1240px)/2),3vw)
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding-block:16px}
 #stato-dati{color:var(--tenue);font-size:14px;flex:1 1 220px}
 .azioni{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-button,.bottone,#nuova{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:8px 18px;border:1.5px solid var(--linea);border-radius:4px;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
-button:hover,.bottone:hover,#nuova:hover{background:var(--piano)}
+button,.bottone{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:44px;padding:8px 18px;border:1.5px solid var(--linea);border-radius:4px;background:none;color:inherit;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+button:hover,.bottone:hover{background:var(--piano)}
 button:disabled{opacity:.5;cursor:default}
 .primario,.primario:hover{background:var(--testo);color:var(--fondo)}
 :focus-visible{outline:3px solid var(--testo);outline-offset:3px}
 .bottone:has(+#da-file:focus-visible){outline:3px solid var(--testo);outline-offset:3px}
 .bottone:has(+#da-file:disabled){opacity:.5;cursor:default}
-#avviso{background:var(--testo);color:var(--fondo);padding-block:12px}
+/* Resta in vista anche se la pagina è scorsa. Lo spazio riservato evita che copra l'elemento con il focus. */
+html:has(#avviso:not([hidden])){scroll-padding-top:12rem}
+@media(min-width:700px){html:has(#avviso:not([hidden])){scroll-padding-top:6rem}}
+#avviso{position:sticky;top:0;z-index:10;display:flex;align-items:center;gap:12px;background:var(--testo);color:var(--fondo);padding-block:12px}
+#avviso-testo{flex:1;overflow-wrap:anywhere}
+#avviso button{flex:none;border-color:currentColor}#avviso button:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+#avviso :focus-visible{outline-color:var(--fondo);outline-offset:2px}
 .avatar{flex:none;width:var(--l,32px);height:var(--l,32px);border-radius:50%;object-fit:cover;background:var(--piano)}
 span.avatar{display:inline-grid;place-items:center;background:#6b6b66;color:#fff;font-weight:600;font-size:calc(var(--l,32px)*.42)}
 
@@ -85,6 +91,7 @@ label{font-weight:600}
 textarea{display:block;width:100%;min-height:200px;margin:4px 0 8px;padding:12px;border:1.5px solid var(--linea);border-radius:4px;background:var(--fondo);color:inherit;font:15px/1.5 ui-monospace,Consolas,monospace;resize:vertical}
 .largo{width:min(860px,calc(100% - 24px))}
 #dp-ripristina{margin-right:auto}
+#dr-campi{display:grid}#dr-campi textarea{min-height:88px;font:inherit}#dr-campi .nota{margin:-4px 0 12px}
 select,input:not([type=checkbox],[type=file]){width:100%;min-height:44px;margin:4px 0 12px;padding:8px 12px;border:1.5px solid var(--linea);border-radius:4px;background:var(--fondo);color:inherit;font:inherit}
 .spunta{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:400}.spunta input{width:20px;height:20px;accent-color:var(--testo)}
 .ritratto{--l:128px;display:flex;flex-wrap:wrap;gap:20px;align-items:center}.ritratto>div{flex:1 1 200px}

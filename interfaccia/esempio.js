@@ -26,6 +26,11 @@
     esempio: true,
     collegato: () => true,
     carica: async () => structuredClone(dati),
+    async creaRichiesta(titolo) {
+      const nuova = voce(Math.max(...dati.voci.map((v) => v.numero)) + 1, titolo, [], 0);
+      dati.voci.unshift(nuova);
+      return structuredClone(nuova);
+    },
     async salvaProfilo(id, { nome, avatar, modello, immagine }) {
       L.scriviProfilo({ nome, avatar, modello });
       if (immagine) { caricate[avatar] = immagine; dati.avatar.push(avatar); }
@@ -45,6 +50,5 @@
       dati.esecuzioni.unshift(lancio(ruolo.id, "in_progress", null, 0, `#${numero}`));
     },
     urlAvatar: (file) => caricate[file] || `esempio/${file}`,
-    urlNuova: "",
   };
 })();
