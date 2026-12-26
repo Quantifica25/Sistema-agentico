@@ -15,6 +15,8 @@ La squadra procede da sola e in fretta. Si ferma solo per una **domanda strategi
 - riguarda dati personali, permessi o sicurezza;
 - non si può annullare facilmente.
 
+Serve il suo sì anche prima di ogni push e di ogni merge.
+
 Per tutto il resto l'agente sceglie la soluzione più semplice, la scrive tra le ipotesi e continua.
 
 ## Flusso
