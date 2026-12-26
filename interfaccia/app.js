@@ -98,7 +98,7 @@
   }
 
   function disegna() {
-    const voci = dati.voci.map((v) => ({ ...v, tappa: L.tappa(v, dati.esecuzioni) }));
+    const voci = dati.voci.map((v) => ({ ...v, tappa: L.tappa(v, dati.esecuzioni, dati.voci) }));
     const linea = L.RUOLI.filter((r) => r.id !== "project-manager").flatMap((r) => {
       const nodi = [el("li", {}, schedaAgente(r))];
       const varco = DOPO[r.id];
@@ -116,9 +116,10 @@
     $("coordina").replaceChildren(schedaAgente(pm), el("p", {}, `${pm.compito}, su tutta la linea.`));
 
     const mie = voci.filter((v) => v.tappa.tocca === "persona");
+    const ferme = voci.filter((v) => v.tappa.tocca === "nessuno");
     const loro = voci.filter((v) => v.tappa.tocca === "agente");
     $("t-tocca").textContent = mie.length ? `Tocca a te: ${mie.length}` : "Tocca a te";
-    $("decisioni").replaceChildren(...(mie.length ? mie.map(rigaDecisione) : [el("li", { class: "vuoto" }, "Nessuna decisione in sospeso.")]));
+    $("decisioni").replaceChildren(...(mie.length + ferme.length ? [...mie, ...ferme].map(rigaDecisione) : [el("li", { class: "vuoto" }, "Nessuna decisione in sospeso.")]));
     // Un'esecuzione senza numero non si può abbinare a una issue: si mostra da sola.
     const sole = dati.esecuzioni.filter((e) => e.stato !== "completed" && !voci.some((v) => v.numero === L.numeroDi(e)))
       .flatMap((e) => L.RUOLI.filter((r) => L.percorsoWorkflow(r.id) === e.workflow).map((r) => rigaEsecuzione(r, e)));
@@ -360,7 +361,9 @@
   function apriAvvio(r, v) {
     avvio = { r, v };
     $("dv-titolo").textContent = `Avviare ${nomeDi(r)}?`;
-    $("dv-voce").textContent = `${r.compito}: «${v.titolo}».`;
+    const compito = r.id === "developer" && v.pr ? "Corregge la pull request" : r.compito;
+    $("dv-voce").textContent = `${compito}: «${v.titolo}».`;
+    $("dv-approva").textContent = r.id === "developer" && !v.pr ? "Se lo avvii, approvi i requisiti e l'architettura." : "";
     $("dv-costo").textContent = `${modelloDi(r) ? `Usa ${modelloDi(r).nome}. ` : ""}${COSTO}`;
     $("dv-errore").textContent = "";
     $("d-avvia").showModal();

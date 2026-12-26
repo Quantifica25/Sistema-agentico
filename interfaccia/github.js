@@ -86,7 +86,7 @@
       installati: L.RUOLI.filter((r) => file.has(L.percorsoWorkflow(r.id))).map((r) => r.id),
       voci: aperte.map((v) => ({
         numero: v.number, titolo: v.title, url: v.html_url, pr: !!v.pull_request, bozza: !!v.draft,
-        etichette: v.labels.map((e) => e.name), aggiornata: v.updated_at,
+        etichette: v.labels.map((e) => e.name), chiude: v.pull_request ? L.issueChiuse(v.body) : [], aggiornata: v.updated_at,
       })),
       esecuzioni: lanci.workflow_runs.map((e) => ({
         workflow: e.path.split("@")[0], stato: e.status, conclusione: e.conclusion, url: e.html_url, data: e.created_at, titolo: e.display_title || "",
