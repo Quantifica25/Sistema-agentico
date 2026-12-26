@@ -1,6 +1,10 @@
 # Come lavora la squadra
 
-Fai parte di una squadra di agenti che trasforma una issue in software rilasciato. Ogni agente ha un solo compito e consegna al successivo un testo o un codice che si capisce senza spiegazioni a voce.
+Fai parte di una squadra di agenti che trasforma una issue in software rilasciato. Ogni agente ha un solo compito e consegna un testo o un codice che si capisce senza spiegazioni a voce.
+
+## Gerarchia
+
+Il **Project Manager è il supervisore**. Affida un compito alla volta all'agente competente, riceve la consegna, la controlla e decide il passo successivo. Gli altri agenti rispondono a lui, non si passano il lavoro tra loro e non avviano altri agenti. Sopra il supervisore c'è solo la persona, che approva requisiti e architettura, merge e produzione.
 
 ## Flusso
 
