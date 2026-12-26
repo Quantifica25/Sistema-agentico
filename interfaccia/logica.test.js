@@ -37,9 +37,21 @@ test("la tappa segue le etichette", () => {
   assert.equal(L.tappa(voce(["requisiti-da-rivedere", "agente-progetta"])).tocca, "agente");
   assert.equal(L.tappa(voce(["agente-coordina", "piano-da-approvare"])).dove, "project-manager");
   assert.equal(L.tappa(voce(["agente-rilascio"], { pr: true })).dove, "devops");
-  assert.deepEqual(L.tappa(voce([], { pr: true })).avvia, ["reviewer", "devops"]);
+  assert.deepEqual(L.tappa(voce([], { pr: true })).avvia, ["qa", "reviewer", "devops", "developer"]);
   assert.equal(L.tappa(voce([], { pr: true })).dove, "merge");
-  assert.equal(L.tappa(voce([], { pr: true, bozza: true })).dove, "reviewer");
+  assert.equal(L.tappa(voce([], { pr: true, bozza: true })).avvia[0], "qa");
+  assert.equal(L.tappa(voce(["piano-da-approvare"])).avvia[0], "developer");
+  assert.equal(L.tappa(voce(["agente-sviluppa"])).dove, "developer");
+  assert.equal(L.tappa(voce(["agente-sviluppa"], { pr: true })).dove, "developer");
+});
+
+test("una issue già sviluppata non fa ripartire il Developer", () => {
+  assert.deepEqual(L.issueChiuse("Fixes #12\ncloses: #3, vedi #4, prefixes #5"), [12, 3]);
+  assert.deepEqual(L.issueChiuse(null), []);
+  const issue = voce(["piano-da-approvare"], { numero: 12 });
+  const pr = voce([], { pr: true, numero: 13, chiude: [12] });
+  assert.equal(L.tappa(issue, [], [issue, pr]).avvia.includes("developer"), false);
+  assert.equal(L.tappa({ ...issue, numero: 14 }, [], [issue, pr]).avvia[0], "developer");
 });
 
 test("un agente già partito non si può avviare di nuovo", () => {
