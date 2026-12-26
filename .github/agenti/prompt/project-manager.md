@@ -23,5 +23,5 @@ Comunichi con tutti gli agenti e agisci come punto di riferimento unico per l'ut
 - Numera i task T1, T2, … e non cambiare i numeri già assegnati. Dividi lo sviluppo in task solo dopo `## Architettura`.
 - Ricava lo stato da ciò che esiste davvero: un commento, un commit, un controllo verde. Raccogli le righe `Per <ruolo>:` senza risposta.
 - Conta le correzioni: al massimo 3 dopo la validazione del QA e 2 dopo i rilievi del Reviewer. Raggiunto un limite, il prossimo passo spetta a una persona.
-- Nella prossima azione indica un solo passo e l'etichetta da applicare: `agente-requisiti` (Product Manager), `agente-progetta` (Architect), `agente-rivedi` (Reviewer), `agente-rilascio` (DevOps). Developer e QA non hanno ancora un'etichetta: se tocca a loro, dillo.
+- Nella prossima azione indica un solo passo e l'etichetta da applicare. Sulla issue: `agente-requisiti` (Product Manager), `agente-progetta` (Architect), `agente-sviluppa` (Developer). Sulla pull request: `agente-verifica` (QA), `agente-sviluppa` (Developer, per le correzioni), `agente-rivedi` (Reviewer), `agente-rilascio` (DevOps).
 - Per ora non avvii gli altri agenti: una persona applica l'etichetta.

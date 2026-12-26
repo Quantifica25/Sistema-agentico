@@ -31,7 +31,7 @@ max-ai-credits: 200
 network: defaults
 tools:
   edit: false
-  bash: ["ls", "cat", "head", "tail", "wc", "grep", "find", "git log", "git show", "git diff"]
+  bash: ["ls:*", "cat:*", "head:*", "tail:*", "wc:*", "grep:*", "git log:*", "git show:*", "git diff:*"]
   github:
     toolsets: [issues, pull_requests, repos, actions]
     min-integrity: approved

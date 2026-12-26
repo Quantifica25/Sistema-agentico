@@ -7,3 +7,4 @@ Questo repository contiene le definizioni degli agenti che sviluppano software. 
 - Dopo ogni modifica ai file `.github/workflows/*.md` ricompila con gh-aw 1.0.0, usando il comando indicato nel README, e includi il file generato nello stesso commit.
 - Nessun agente approva, unisce o rilascia: queste decisioni spettano a una persona.
 - Il repository è pubblico, e lo sono anche i log di GitHub Actions. Non scrivere segreti o dati riservati in issue, commenti o codice.
+- Il software in sviluppo è in `interfaccia/`: pagina statica senza dipendenze né compilazione. Test: `node --test interfaccia/*.test.js`.
