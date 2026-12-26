@@ -26,7 +26,7 @@ span.avatar{display:inline-grid;place-items:center;background:#6b6b66;color:#fff
 
 /* La linea: agenti e varchi in cui decide una persona */
 main>section:first-child{background:var(--piano);padding-block:clamp(28px,4vw,56px) 28px}
-#linea{display:flex;list-style:none;padding:0}
+#linea{display:flex;list-style:none}
 #linea li{position:relative;flex:1.35 1 0;display:flex;flex-direction:column;align-items:center;text-align:center}
 #linea li.varco{flex:1 1 0}
 #linea li::before{content:"";position:absolute;top:43px;left:0;right:0;height:6px;background:var(--linea)}
@@ -56,10 +56,12 @@ main>section:first-child{background:var(--piano);padding-block:clamp(28px,4vw,56
 .rombo::before{content:"";position:absolute;inset:6px;rotate:45deg;background:var(--fondo);border:3px solid var(--linea)}
 .pieno .rombo::before{background:var(--giallo);inset:3px}
 .rombo b{position:relative;font-size:16px;color:var(--testo)}.pieno .rombo b{color:#111}
-#coordina{display:flex;align-items:center;gap:8px 20px;margin-top:24px;padding-top:16px;border-top:1px solid color-mix(in srgb,var(--linea) 25%,transparent)}
-#coordina .agente{--l:48px;display:grid;grid-template-columns:auto auto;column-gap:14px;width:auto;text-align:start;justify-items:start;flex:none}
-#coordina .volto{grid-row:1/5}#coordina .segno{width:26px;height:26px;border-width:2px}#coordina strong{margin:0}
-#coordina p{color:var(--tenue)}
+/* Il supervisore sta sopra: il tratto verticale lo collega al riquadro della squadra */
+#coordina{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding-bottom:44px;text-align:center}
+#coordina::after{content:"";position:absolute;bottom:0;left:50%;width:6px;height:32px;margin-left:-3px;background:var(--linea)}
+#coordina .agente{--l:96px;width:auto;min-width:200px}#coordina .agente strong{font-size:22px}
+#coordina p{color:var(--tenue);max-width:46ch}
+#linea{margin:0;padding:28px 12px 20px;border:3px solid var(--linea);border-radius:6px}
 
 main>section:not(:first-child){padding-block:32px 8px}
 .testa{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
@@ -100,6 +102,7 @@ fieldset{margin:0;padding:0;border:0}legend{font-weight:600;padding:0;margin-bot
   .volto{grid-row:1/5;align-self:center}.agente strong{margin:0;align-self:end}.stato{align-self:start}
   #linea .varco{display:grid;grid-template-columns:auto 1fr;column-gap:26px;padding:4px 0 4px 14px;align-items:center}
   .varco .rombo{grid-row:1/3}.varco strong{margin:0;align-self:end}.varco>span:last-child{align-self:start}
-  #coordina{flex-wrap:wrap}#coordina .agente{padding-left:12px}
+  #linea{padding:16px 8px}
+  #coordina .agente{display:flex;justify-items:center;text-align:center}#coordina .volto,#coordina .stato{align-self:center}#coordina strong{margin-top:12px;align-self:center}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}

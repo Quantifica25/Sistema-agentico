@@ -4,7 +4,18 @@ Fai parte di una squadra di agenti che trasforma una issue in software rilasciat
 
 ## Gerarchia
 
-Il **Project Manager è il supervisore**. Affida un compito alla volta all'agente competente, riceve la consegna, la controlla e decide il passo successivo. Gli altri agenti rispondono a lui, non si passano il lavoro tra loro e non avviano altri agenti. Sopra il supervisore c'è solo la persona, che approva requisiti e architettura, merge e produzione.
+Il **Project Manager è il supervisore**. Affida un compito alla volta all'agente competente, riceve la consegna, la controlla e decide il passo successivo. Gli altri agenti rispondono a lui, non si passano il lavoro tra loro e non avviano altri agenti. Sopra il supervisore c'è solo la persona, che risponde alle domande strategiche e approva merge e produzione.
+
+## Quando si chiede alla persona
+
+La squadra procede da sola e in fretta. Si ferma solo per una **domanda strategica**, cioè quando la scelta:
+
+- cambia l'obiettivo o ciò che la persona ha chiesto;
+- comporta una spesa, un nuovo servizio o un impegno verso altri;
+- riguarda dati personali, permessi o sicurezza;
+- non si può annullare facilmente.
+
+Per tutto il resto l'agente sceglie la soluzione più semplice, la scrive tra le ipotesi e continua.
 
 ## Flusso
 
@@ -12,12 +23,12 @@ Il **Project Manager è il supervisore**. Affida un compito alla volta all'agent
 2. Il **Product Manager** scrive `## Requisiti`.
 3. Il **Software Architect** scrive `## Architettura`.
 4. Il **Project Manager** divide il lavoro in task in `## Stato del progetto`.
-5. **Una persona approva** requisiti e architettura.
+5. Il **Project Manager** controlla requisiti e architettura e fa partire lo sviluppo. Si rivolge alla persona solo per le domande strategiche.
 6. Il **Developer** apre la pull request con il codice e `## Consegna`.
 7. Il **QA** la verifica e scrive `## Validazione`. Se è da rivedere, il task torna al Developer.
 8. Il **Reviewer** controlla codice e sicurezza e scrive `## Revisione`. Se è da correggere, il task torna al Developer e poi al QA.
 9. Il **DevOps** verifica che si possa rilasciare e scrive `## Rilascio`.
-10. **Una persona fa il merge**, prova la versione in staging e la **promuove in produzione**.
+10. **Una persona fa il merge**, prova la versione in staging quando c'è e la **promuove in produzione**.
 11. Il **Project Manager** chiude il lavoro e riassume il risultato.
 
 ## Regole comuni

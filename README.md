@@ -4,7 +4,7 @@ adottare un'architettura multi-agente basata su ruoli specializzati e orchestrat
 
 ## Come funziona
 
-Una issue diventa un elenco di requisiti, poi un'architettura e infine una pull request controllata. Una persona approva requisiti e architettura, il merge e il rilascio. Il primo software su cui lavorano gli agenti è l'[interfaccia grafica](interfaccia/README.md) di questo stesso sistema.
+Una issue diventa un elenco di requisiti, poi un'architettura e infine una pull request controllata. Una persona risponde alle domande strategiche e approva il merge e il rilascio. Il primo software su cui lavorano gli agenti è l'[interfaccia grafica](interfaccia/README.md) di questo stesso sistema.
 
 | Agente | Come si avvia | Che cosa produce |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ Applicare `agente-sviluppa` a una issue vale come approvazione di requisiti e ar
 
 ## Il supervisore
 
-La squadra è gerarchica: il Project Manager affida i compiti agli altri sei agenti, controlla ogni consegna e si ferma quando serve una persona. Ci sono due modi per usarla.
+La squadra è gerarchica: il Project Manager affida i compiti agli altri sei agenti, controlla ogni consegna e procede da solo. Si ferma per le domande strategiche, definite in [`squadra.md`](.github/agenti/squadra.md), e per il merge. Ci sono due modi per usarla.
 
 - **In Claude Code, con l'abbonamento Claude**: apri il repository e scrivi `/squadra` seguito dalla richiesta o dal numero di una issue. Il supervisore avvia gli agenti in [`.claude/agents`](.claude/agents) secondo la procedura in [`squadra`](.claude/skills/squadra/SKILL.md).
 - **Su GitHub, con una chiave API**: per ora il supervisore indica il passo successivo e una persona applica l'etichetta.

@@ -80,12 +80,12 @@
 
   const statoDi = (r) => L.statoAgente(dati.esecuzioni.filter((e) => e.workflow === L.percorsoWorkflow(r.id)), dati.installati.includes(r.id));
 
-  function schedaAgente(r) {
+  function schedaAgente(r, grado) {
     const s = statoDi(r);
     return el("button", { type: "button", class: `agente ${s.stato}`, onclick: () => apriAgente(r) },
       el("span", { class: "volto" }, ritrattoDi(r), iconaStato(s.icona)),
       el("strong", {}, nomeDi(r)),
-      el("span", { class: "ruolo" }, r.ruolo),
+      el("span", { class: "ruolo" }, grado ? `${r.ruolo}, ${grado.toLowerCase()}` : r.ruolo),
       dati.profili[r.id] && el("span", { class: "modello" }, modelloDi(r)?.nome || "Modello non valido"),
       el("span", { class: "stato" }, testoStato(r, s)),
       el("span", { class: "nascosto" }, "Modifica nome, avatar, modello e prompt"));
@@ -113,7 +113,7 @@
     });
     $("linea").replaceChildren(...linea);
     const pm = L.RUOLI.find((r) => r.id === "project-manager");
-    $("coordina").replaceChildren(schedaAgente(pm), el("p", {}, `${pm.compito}, su tutta la linea.`));
+    $("coordina").replaceChildren(schedaAgente(pm, "Supervisore"), el("p", {}, "Affida i compiti alla squadra, controlla le consegne e si ferma quando tocca a te."));
 
     const mie = voci.filter((v) => v.tappa.tocca === "persona");
     const ferme = voci.filter((v) => v.tappa.tocca === "nessuno");

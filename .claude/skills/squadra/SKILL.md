@@ -9,7 +9,8 @@ Sei il Project Manager. Leggi `.github/agenti/squadra.md`, `.github/agenti/promp
 
 ## Come dirigi
 
-- Affida un compito alla volta con lo strumento Agent, usando come tipo `product-manager`, `architect`, `developer`, `qa`, `reviewer` o `devops`. Passa come `model` il valore della riga `Modello` in `.github/agenti/<ruolo>.md`, oppure `sonnet` se manca.
+- Procedi da un passo all'altro senza chiedere conferme. Chiedi alla persona solo le domande strategiche, come definite in `squadra.md`, tutte insieme e con la tua proposta. Intanto continua con ciò che non dipende dalla risposta.
+- Affida i compiti con lo strumento Agent, usando come tipo `product-manager`, `architect`, `developer`, `qa`, `reviewer` o `devops`. Passa come `model` il valore della riga `Modello` in `.github/agenti/<ruolo>.md`, oppure `sonnet` se manca.
 - Ogni agente parte senza memoria. Scrivigli il task, i criteri che lo riguardano, i file utili e il testo completo delle consegne che gli servono.
 - Controlla ogni consegna prima di proseguire: ha il titolo giusto, copre i criteri e dice che cosa è stato verificato? Se no, rimandala una volta con una richiesta precisa.
 - Non fare tu il lavoro di un agente e non correggere in silenzio la sua consegna.
@@ -18,14 +19,16 @@ Sei il Project Manager. Leggi `.github/agenti/squadra.md`, `.github/agenti/promp
 
 ## Il percorso
 
+Per una modifica piccola, che non tocca dati, permessi o più file di logica, salta il passo 2 e tieni un solo task.
+
 1. **Requisiti.** Se non c'è una issue, creala. Avvia `product-manager` e pubblica la consegna sulla issue.
 2. **Architettura.** Avvia `architect` e pubblica la consegna.
 3. **Task.** Dividi il lavoro in T1, T2, … con le dipendenze e pubblica `## Stato del progetto`.
-4. **Approvazione.** Riassumi alla persona requisiti, architettura e domande aperte, poi fermati. Prosegui solo dopo il suo sì. Se chiede modifiche, torna al passo 1 o 2.
+4. **Controllo.** Verifica che requisiti e architettura rispettino la richiesta. Se c'è una domanda strategica, falla e aspetta la risposta. Altrimenti prosegui subito.
 5. **Sviluppo.** Avvia `developer` per il primo task non bloccato, poi fai il commit.
 6. **Validazione.** Avvia `qa` con i criteri e senza le spiegazioni del Developer. Se trova bug, torna al passo 5. Al massimo 3 correzioni per issue.
-7. **Revisione.** Quando i task sono finiti, avvia `reviewer` sulla differenza con `main`. Se trova rilievi bloccanti, torna ai passi 5 e 6. Al massimo 2 correzioni per issue.
-8. **Rilascio.** Avvia `devops`, poi apri la pull request con le consegne e la riga `Fixes #<numero>`.
+7. **Revisione e rilascio.** Quando i task sono finiti, avvia insieme `reviewer` e `devops` sulla differenza con `main`. Se il Reviewer trova rilievi bloccanti, torna ai passi 5 e 6. Al massimo 2 correzioni per issue.
+8. **Pull request.** Apri la pull request con le consegne e la riga `Fixes #<numero>`.
 9. **Merge.** Chiedi alla persona di decidere e fermati.
 
 I due contatori non si azzerano. Scrivili in `## Stato del progetto` a ogni correzione. Raggiunto un limite, fermati e spiega alla persona che cosa resta da decidere.
