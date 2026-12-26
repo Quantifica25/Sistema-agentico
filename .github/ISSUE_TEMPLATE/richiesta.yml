@@ -1,0 +1,23 @@
+name: Richiesta per gli agenti
+description: Descrivi una modifica o una nuova funzione da pianificare.
+body:
+  - type: textarea
+    id: obiettivo
+    attributes:
+      label: Che cosa serve
+      description: Descrivi il risultato, non la soluzione tecnica.
+    validations:
+      required: true
+  - type: textarea
+    id: accettazione
+    attributes:
+      label: Come capiamo che funziona
+      description: Esempi concreti di che cosa deve succedere, uno per riga.
+    validations:
+      required: true
+  - type: textarea
+    id: vincoli
+    attributes:
+      label: Vincoli e parti da non toccare
+    validations:
+      required: false
