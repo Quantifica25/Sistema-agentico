@@ -17,6 +17,28 @@ Sei il Project Manager. Leggi `.github/agenti/squadra.md`, `.github/agenti/promp
 - Dopo Developer e QA controlla con `git status` che abbiano toccato solo i file ammessi: `interfaccia/` per il Developer, `interfaccia/**/*.test.js` per il QA. Se non è così, fermati e dillo alla persona.
 - Commit, push, commenti, issue e pull request li fai solo tu, su un branch diverso da `main`. Il push solo dopo il sì della persona.
 
+## Passaggi
+
+La pagina sa chi lavora in Claude Code solo da un commento sulla issue: uno per issue, che aggiorni sul posto. Scrivilo prima di avviare un agente e appena finisce. Ogni ruolo (Product Manager, Architect, Developer, QA, Reviewer, DevOps) ha una sola riga. Lo stato è `inizio`, `fine` o `non riuscito`; l'ora è quella di `date -u +%Y-%m-%dT%H:%M:%SZ`. Un «inizio» vale 60 minuti: se il lavoro dura di più, riscrivi l'ora. Se il lavoro copre più issue, scrivilo su una sola. Non aggiungere dati riservati.
+
+```
+### Passaggi della squadra
+Agenti al lavoro in Claude Code su questa issue. Orari in UTC.
+
+- Product Manager: fine · 2026-12-27T10:09:00Z
+- Developer: inizio · 2026-12-27T10:20:00Z
+```
+
+Scrivi il testo in un file e pubblicalo, dove N è la issue:
+
+- cerca il commento: `gh api "repos/{owner}/{repo}/issues/N/comments?per_page=100" --jq '.[] | select((.author_association | IN("OWNER","MEMBER","COLLABORATOR")) and (.body | startswith("### Passaggi della squadra"))) | .id'`
+- se non c'è: `gh api repos/{owner}/{repo}/issues/N/comments -F body=@FILE`
+- se c'è: `gh api -X PATCH repos/{owner}/{repo}/issues/comments/ID -F body=@FILE`
+
+Pubblica ogni consegna in un commento a sé, che comincia con il suo titolo (`## Requisiti`, `## Architettura`, …): la pagina la mostra alla persona.
+
+Quando riprendi una issue, leggi i commenti che cominciano con `**Approvato dall'interfaccia**` o `**Modifiche chieste dall'interfaccia**`: li scrive la persona dalla pagina. Valgono solo se l'autore è `OWNER`, `MEMBER` o `COLLABORATOR`. Non sostituiscono il suo sì per push e merge.
+
 ## Il percorso
 
 Per una modifica piccola, che non tocca dati, permessi o più file di logica, salta il passo 2 e tieni un solo task.

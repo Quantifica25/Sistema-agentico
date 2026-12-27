@@ -21,7 +21,7 @@
   let token = scheda.leggi(CHIAVE) || computer.leggi(CHIAVE) || "";
 
   class ErroreGitHub extends Error {
-    constructor(messaggio, codice) { super(messaggio); this.codice = codice; }
+    constructor(messaggio, codice, dettaglio = "") { super(messaggio); this.codice = codice; this.dettaglio = dettaglio; }
   }
 
   async function chiama(percorso, { metodo = "GET", corpo, chiave = token } = {}) {
@@ -47,7 +47,7 @@
       const ora = new Date(Number(r.headers.get("x-ratelimit-reset")) * 1000).toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
       throw new ErroreGitHub(chiave ? `Troppe richieste a GitHub. Riprova dopo le ${ora}.` : `GitHub limita le letture senza accesso. Collega GitHub, oppure riprova dopo le ${ora}.`, 429);
     }
-    if (r.status === 403 || (r.status === 404 && metodo !== "GET")) throw new ErroreGitHub("Il token non ha i permessi necessari su questo repository.", r.status);
+    if (r.status === 403 || (r.status === 404 && metodo !== "GET")) throw new ErroreGitHub("Il token non ha i permessi necessari su questo repository.", r.status, dettaglio);
     throw new ErroreGitHub(`GitHub ha rifiutato la richiesta (${r.status}). ${dettaglio}`.trim(), r.status);
   }
 
@@ -86,17 +86,24 @@
     try {
       return voceDa(await chiama(`${BASE}/issues`, { metodo: "POST", corpo: { title: titolo, body: corpo } }));
     } catch (e) {
-      // Solo un rifiuto certo (4xx) esclude che la issue sia nata: riprovare alla cieca può crearne due.
-      if (e.codice >= 1 && e.codice <= 499) throw e;
+      // Se non è un rifiuto certo la issue può essere nata: riprovare alla cieca può crearne due.
+      if (rifiutata(e)) throw e;
       throw new ErroreGitHub("Non so se la richiesta è stata creata. Premi «Aggiorna» e controlla l'elenco prima di riprovare.", e.codice);
     }
   }
 
+  const commentoDa = (c) => ({
+    id: c.id, numero: Number(/\/(\d+)$/.exec(c.issue_url)?.[1]), autore: c.user?.login || "", legame: c.author_association,
+    bot: c.user?.login === "github-actions[bot]" && c.user.type === "Bot", creato: c.created_at, testo: c.body || "", url: c.html_url,
+  });
+
   async function carica() {
-    const [albero, aperte, lanci] = await Promise.all([
+    const [albero, aperte, lanci, commenti] = await Promise.all([
       chiama(`${BASE}/git/trees/${RAMO}?recursive=1`),
       chiama(`${BASE}/issues?state=open&per_page=100`),
       chiama(`${BASE}/actions/runs?per_page=100`),
+      // Una sola lettura per tutto il repository. Se manca, il resto della pagina si vede lo stesso.
+      chiama(`${BASE}/issues/comments?sort=updated&direction=desc&per_page=100`).then((elenco) => elenco.map(commentoDa)).catch(() => null),
     ]);
     const file = new Map(albero.tree.filter((f) => f.type === "blob").map((f) => [f.path, f.sha]));
     const cartella = L.percorsoAvatar("");
@@ -105,6 +112,7 @@
       avatar: [...file.keys()].filter((p) => p.startsWith(cartella)).map((p) => p.slice(cartella.length)).filter(L.avatarValido),
       installati: L.RUOLI.filter((r) => file.has(L.percorsoWorkflow(r.id))).map((r) => r.id),
       voci: aperte.map(voceDa),
+      commenti,
       esecuzioni: lanci.workflow_runs.map((e) => ({
         workflow: e.path.split("@")[0], stato: e.status, conclusione: e.conclusion, url: e.html_url, data: e.created_at, titolo: e.display_title || "",
       })),
@@ -194,6 +202,77 @@
     return "fatta";
   }
 
+  const PAGINE = 5;
+
+  /* `campo` è il nome dell'elenco quando la risposta porta anche il totale. */
+  async function elenco(percorso, campo) {
+    const tutti = [];
+    for (let pagina = 1; pagina <= PAGINE; pagina++) {
+      const risposta = await chiama(`${BASE}/${percorso}?per_page=100&page=${pagina}`);
+      const parte = campo ? risposta[campo] : risposta;
+      tutti.push(...parte);
+      if (parte.length < 100) return { tutti, completo: !campo || tutti.length >= risposta.total_count };
+    }
+    return { tutti, completo: false };
+  }
+
+  // La descrizione di una pull request arriva da chiunque: non deve moltiplicare le letture.
+  const CHIUSE_MASSIMO = 5;
+
+  async function leggiVoce({ numero, pr }) {
+    const v = await chiama(`${BASE}/${pr ? "pulls" : "issues"}/${numero}`);
+    const chiude = pr ? [...new Set(L.issueChiuse(v.body))] : [];
+    const voce = {
+      numero, pr, chiude, titolo: v.title, testo: v.body || "", autore: v.user?.login || "", creato: v.created_at, url: v.html_url, stato: v.state,
+      ...(pr && { unita: v.merged, bozza: v.draft, base: v.base?.ref, repo: v.head?.repo?.full_name, sha: v.head?.sha, mergeable: v.mergeable, statoUnione: v.mergeable_state }),
+    };
+    const numeri = [numero, ...chiude.slice(0, CHIUSE_MASSIMO)];
+    const [discussioni, file, lanci, stati] = await Promise.all([
+      Promise.all(numeri.map((n) => elenco(`issues/${n}/comments`))),
+      pr ? elenco(`pulls/${numero}/files`) : { tutti: [], completo: true },
+      pr ? elenco(`commits/${voce.sha}/check-runs`, "check_runs") : { tutti: [], completo: true },
+      pr ? elenco(`commits/${voce.sha}/status`, "statuses") : { tutti: [], completo: true },
+    ]);
+    return {
+      voce,
+      commenti: discussioni.flatMap((d) => d.tutti.map(commentoDa)),
+      file: file.tutti.map((f) => ({ nome: f.filename, prima: f.previous_filename || "", stato: f.status, piu: f.additions, meno: f.deletions })),
+      controlli: L.controlli(lanci.tutti, stati.tutti),
+      completo: chiude.length <= CHIUSE_MASSIMO && [...discussioni, file, lanci, stati].every((e) => e.completo)
+        && (!pr || file.tutti.length >= v.changed_files),
+    };
+  }
+
+  const statoVoce = async (numero) => (await chiama(`${BASE}/issues/${numero}`)).state;
+
+  // Solo un rifiuto certo (4xx) esclude che la scrittura sia avvenuta.
+  const rifiutata = (e) => e.codice >= 1 && e.codice <= 499;
+
+  async function commenta(numero, testo) {
+    try {
+      return commentoDa(await chiama(`${BASE}/issues/${numero}/comments`, { metodo: "POST", corpo: { body: testo } }));
+    } catch (e) {
+      if (rifiutata(e)) throw e;
+      throw new ErroreGitHub("Non so se il commento è stato pubblicato. Controlla su GitHub prima di riprovare.", e.codice);
+    }
+  }
+
+  /* `sha` è il commit letto nella finestra: se la pull request è andata avanti GitHub rifiuta. */
+  async function unisci(numero, sha, toccaWorkflow) {
+    if (!sha) throw new Error("Non conosco l'ultimo commit: non ho unito nulla.");
+    const incerto = "Non so se il merge è avvenuto. Premi «Aggiorna» e controlla prima di riprovare.";
+    let esito;
+    try {
+      esito = await chiama(`${BASE}/pulls/${numero}/merge`, { metodo: "PUT", corpo: { sha, merge_method: "squash" } });
+    } catch (e) {
+      if (!rifiutata(e)) throw new ErroreGitHub(incerto, e.codice);
+      if (e.codice === 409) throw new ErroreGitHub("La pull request è cambiata, rileggila.", 409);
+      if ((e.codice === 403 || e.codice === 404) && toccaWorkflow) throw new ErroreGitHub("Il token non ha il permesso Workflows: fai il merge da GitHub.", e.codice);
+      throw new ErroreGitHub(`${e.message} ${e.dettaglio} Controlla su GitHub.`.replace(/ +/g, " "), e.codice);
+    }
+    if (esito?.merged !== true) throw new ErroreGitHub(incerto, 200);
+  }
+
   async function collega(nuovo, ricorda) {
     const repo = await chiama(BASE, { chiave: nuovo });
     if (!repo.permissions?.push) throw new ErroreGitHub("Questo account non può modificare il repository.", 403);
@@ -214,7 +293,7 @@
   });
 
   window.FonteGitHub = {
-    carica, creaRichiesta, salvaProfilo, leggiPrompt, salvaPrompt, avvia, accettaProposta, scartaProposta, collega, scollega, urlAvatar,
+    carica, leggiVoce, statoVoce, commenta, unisci, creaRichiesta, salvaProfilo, leggiPrompt, salvaPrompt, avvia, accettaProposta, scartaProposta, collega, scollega, urlAvatar,
     collegato: () => !!token,
     repo: `${PROPRIETARIO}/${REPO}`,
     urlToken: `https://github.com/settings/personal-access-tokens/new?${parametri}`,

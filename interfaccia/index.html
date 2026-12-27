@@ -25,14 +25,14 @@
   <section id="box-agenti" class="box" aria-labelledby="t-linea">
     <div class="testa">
       <h2 id="t-linea">La squadra</h2>
-      <p class="nota">Gli stati riguardano gli agenti su GitHub, non il lavoro in Claude Code.</p>
+      <p class="nota">Stati da GitHub e Claude Code.</p>
     </div>
     <div id="coordina"></div>
     <ol id="linea" aria-label="Agenti diretti dal supervisore"></ol>
   </section>
   <section id="tocca" class="box" aria-labelledby="t-tocca">
     <div class="testa">
-      <h2 id="t-tocca">Tocca a te</h2>
+      <h2 id="t-tocca" tabindex="-1">Tocca a te</h2>
       <button id="nuova" type="button">Nuova richiesta</button>
     </div>
     <ul id="decisioni"></ul>
@@ -154,6 +154,43 @@
     <div class="azioni">
       <button type="button" data-chiudi>Annulla</button>
       <button id="dv-si" class="primario" type="submit">Avvia</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="d-voce" class="largo" aria-labelledby="dq-titolo">
+  <form id="f-voce" method="dialog" novalidate>
+    <h2 id="dq-titolo" tabindex="-1" autofocus></h2>
+    <p><a id="dq-github" target="_blank" rel="noopener">Apri su GitHub</a></p>
+    <p id="dq-stato" class="nota" role="status"></p>
+    <div id="dq-contenuto"></div>
+    <div>
+      <label for="dq-testo">Che cosa cambiare</label>
+      <textarea id="dq-testo" rows="3" aria-describedby="dq-nota"></textarea>
+      <p id="dq-nota" class="nota">Il repository è pubblico: non scrivere segreti.</p>
+    </div>
+    <div class="piede">
+      <p id="dq-errore" class="errore" role="alert"></p>
+      <div class="azioni">
+        <button type="button" data-chiudi>Chiudi</button>
+        <button id="dq-modifiche" type="button">Chiedi modifiche</button>
+        <button id="dq-approva" class="primario" type="button">Approva</button>
+        <button id="dq-unisci" class="primario" type="button">Unisci</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- Dopo #d-voce: la conferma si apre sopra la finestra di lettura. -->
+<dialog id="d-merge" aria-labelledby="dm-titolo">
+  <form id="f-merge" method="dialog">
+    <h2 id="dm-titolo">Confermi il merge?</h2>
+    <p id="dm-domanda"></p>
+    <p>Il merge <strong>pubblica in produzione</strong>.</p>
+    <p id="dm-errore" class="errore" role="alert"></p>
+    <div class="azioni">
+      <button type="button" data-chiudi autofocus>Annulla</button>
+      <button id="dm-si" class="primario" type="submit">Unisci</button>
     </div>
   </form>
 </dialog>
