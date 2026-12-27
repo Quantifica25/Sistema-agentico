@@ -1,3 +1,3 @@
 Nome: Bilancia
-Avatar: faccina-1-1020-d0bfff-2f9e44-5f3dc4.png
+Avatar: faccina-2-866e6-f0c8a8-2f9e44-2b2350.png
 Modello: sonnet

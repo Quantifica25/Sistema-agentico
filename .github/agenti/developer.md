@@ -1,3 +1,3 @@
 Nome: Codice
-Avatar: faccina-1-2231-99e9f2-8f5a2e-ffe600.png
+Avatar: faccina-2-66694-f2c29b-8f5a2e-15c2a6.png
 Modello: sonnet

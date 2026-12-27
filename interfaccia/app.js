@@ -313,7 +313,7 @@
   }
 
   /* Editor della faccina */
-  const NOMI_COLORI = { viso: "Colore del viso", sfondo: "Sfondo", accessorio: "Colore accessorio" };
+  const NOMI_COLORI = { viso: "Colore della pelle", sfondo: "Sfondo", accessorio: "Vestito o accessorio" };
 
   function mostraControlli() {
     for (const t of F.TRATTI) $(`da-t-${t.id}`).value = scelta.faccina[t.id];
@@ -334,19 +334,24 @@
   $("da-colori").replaceChildren(...Object.entries(NOMI_COLORI).map(([c, nome]) => el("label", {},
     el("input", { id: `da-c-${c}`, type: "color", oninput: (ev) => { scelta.faccina.colori[c] = ev.target.value.toLowerCase(); cambiaFaccina(); } }),
     el("span", {}, nome))));
-  $("da-caso").addEventListener("click", () => { scelta.faccina = F.aCaso(); mostraControlli(); cambiaFaccina(); });
+  // Cambia la persona, non il mestiere dell'agente.
+  $("da-caso").addEventListener("click", () => {
+    scelta.faccina = F.aCaso(F.PARTENZA[scelta.ruolo.id].mestiere);
+    mostraControlli();
+    cambiaFaccina();
+  });
 
   // Un pulsante rotondo della galleria o degli altri avatar.
   const bottoneAvatar = (file, etichetta, src, scegli) =>
     el("button", { type: "button", "data-file": file, "aria-label": etichetta, onclick: scegli }, ritratto("?", src));
 
   // Scegliendo un avatar che è una faccina, i controlli passano ai suoi tratti e si può ritoccarla.
-  $("da-galleria").replaceChildren(...F.GALLERIA.map((faccina) =>
+  const galleria = F.GALLERIA.map((faccina) =>
     bottoneAvatar(F.nomeFile(faccina), F.descrizione(faccina), F.png(faccina), () => {
       scelta.faccina = structuredClone(faccina);
       mostraControlli();
       cambiaFaccina();
-    })));
+    }));
   const inGalleria = new Set(F.GALLERIA.map(F.nomeFile));
 
   function notaModello() {
@@ -361,6 +366,9 @@
     const avatar = p?.avatar || "";
     scelta = { ruolo: r, avatar, immagine: "", faccina: F.daNome(avatar) || structuredClone(F.PARTENZA[r.id]) };
     mostraControlli();
+    // La faccina del mestiere di questo agente è la prima; le altre restano in ordine.
+    const sua = F.nomeFile(F.PARTENZA[r.id]);
+    $("da-galleria").replaceChildren(...[...galleria].sort((a, b) => (b.dataset.file === sua) - (a.dataset.file === sua)));
     $("da-ruolo").textContent = r.ruolo;
     $("da-compito").textContent = `${r.compito}.`;
     $("da-nome").value = p?.nome || "";

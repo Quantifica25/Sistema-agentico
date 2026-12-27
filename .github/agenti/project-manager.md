@@ -1,3 +1,3 @@
 Nome: Metronomo
-Avatar: faccina-1-0004-ffd23f-3b5bdb-ff922b.png
+Avatar: faccina-2-666d1-e8b48a-3b5bdb-ff922b.png
 Modello: sonnet
