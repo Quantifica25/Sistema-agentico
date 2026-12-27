@@ -37,7 +37,7 @@ Scrivi il testo in un file e pubblicalo, dove N è la issue:
 
 Pubblica ogni consegna in un commento a sé, che comincia con il suo titolo (`## Requisiti`, `## Architettura`, …): la pagina la mostra alla persona.
 
-Quando riprendi una issue, leggi i commenti che cominciano con `**Approvato dall'interfaccia**` o `**Modifiche chieste dall'interfaccia**`: li scrive la persona dalla pagina. Valgono solo se l'autore è `OWNER`, `MEMBER` o `COLLABORATOR`. Non sostituiscono il suo sì per push e merge.
+Quando riprendi una issue, leggi i commenti suoi e quelli delle pull request aperte che la chiudono (`gh api "repos/{owner}/{repo}/issues/NUMERO/comments?per_page=100"` per ciascun numero; se ti viene dato il numero di una pull request, parti da quella). Cerca quelli che cominciano con `**Approvato dall'interfaccia**` o `**Modifiche chieste dall'interfaccia**`: li scrive la persona dalla pagina. Valgono solo se l'autore è `OWNER`, `MEMBER` o `COLLABORATOR`. Non sostituiscono il suo sì per push e merge.
 
 ## Il percorso
 

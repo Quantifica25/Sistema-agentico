@@ -23,6 +23,7 @@
   let dati = null;
   let inCorso = false;
   let avvisi = 0;
+  let guastoDetto = false;
   // Issue appena create: GitHub può impiegare un po' a metterle nell'elenco.
   const create = new Map();
   // Proposte con una scrittura in corso, e appena risolte: una lettura vecchia non deve riportarle.
@@ -245,9 +246,17 @@
   /* Avvisi */
   function avvisa(testo, link) {
     avvisi++;
+    delete $("avviso").dataset.conferma;
     $("avviso-testo").replaceChildren(testo, ...(link ? [" ", el("a", { href: link.url, target: link.fuori && "_blank", rel: "noopener" }, link.testo)] : []));
     $("avviso").hidden = false;
   }
+
+  /* L'esito di un commento o di un merge resta in vista: gli avvisi di lettura non lo coprono. */
+  function conferma(testo) {
+    avvisa(testo);
+    $("avviso").dataset.conferma = "";
+  }
+  const confermaInVista = () => !$("avviso").hidden && "conferma" in $("avviso").dataset;
 
   function unisciRecenti() {
     for (const [id, { commento, fino }] of recenti) {
@@ -272,7 +281,12 @@
       const senzaPassaggi = dati.commenti === null;
       unisciRecenti();
       disegna();
-      if (senzaPassaggi && avvisi === prima) avvisa("Lo stato di Claude Code non è disponibile.");
+      // Una volta per guasto, non a ogni aggiornamento.
+      if (!senzaPassaggi) guastoDetto = false;
+      else if (!guastoDetto && avvisi === prima && !confermaInVista()) {
+        guastoDetto = true;
+        avvisa("Lo stato di Claude Code non è disponibile.");
+      }
       const ora = new Date().toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
       $("stato-dati").textContent = esempio ? "Dati di esempio: le modifiche non arrivano al repository" : `${fonte.repo}, aggiornato alle ${ora}`;
       if (!esempio && !dati.installati.length && $("avviso").hidden) {
@@ -280,7 +294,7 @@
       }
     } catch (e) {
       // Un errore di lettura non copre una conferma arrivata nel frattempo.
-      if (avvisi === prima) avvisa(e.message);
+      if (avvisi === prima && !confermaInVista()) avvisa(e.message);
       if (!dati) $("stato-dati").textContent = "Dati non disponibili";
     } finally {
       inCorso = false;
@@ -584,17 +598,23 @@
   const avvisoFinto = esempio ? " Non ho scritto nulla su GitHub." : "";
   const parte = (nome, ...figli) => el("section", { class: "parte" }, el("h3", {}, nome), ...figli);
   const manca = (nome) => el("p", { class: "nota" }, `Manca: ${nome}.`);
-  const testoDi = (nome, c) => parte(nome, ...(c?.testo.trim()
-    ? [el("p", { class: "nota" }, `${c.autore}, ${dataDi(c.creato)}`), el("pre", { class: "testo" }, L.senzaFirma(c.testo))]
+  const testoDi = (nome, c, testo = c && L.senzaFirma(c.testo)) => parte(nome, ...(testo?.trim()
+    ? [el("p", { class: "nota" }, `${c.autore}, ${dataDi(c.creato)}`), el("pre", { class: "testo" }, testo)]
     : [manca(nome.toLowerCase())]));
   const consegneDi = ({ voce, commenti }) => L.consegne(commenti, [voce.numero, ...voce.chiude]);
+  // Il testo conta quanto l'id: un commento può essere modificato sul posto.
+  const improntaApprovabile = (letto) => {
+    const c = consegneDi(letto);
+    return JSON.stringify([c.Requisiti, c.Architettura].map((x) => x && [x.id, x.testo]));
+  };
   const motivi = ({ voce, controlli, completo }) => L.motiviMerge(voce, controlli, completo);
 
   function contenutoVoce(letto) {
     const { voce, file, controlli } = letto;
     const trovate = consegneDi(letto);
     const nomi = voce.pr ? ["Validazione", "Revisione", "Rilascio"] : ["Requisiti", "Architettura"];
-    const parti = [testoDi("Descrizione", voce), ...nomi.map((nome) => testoDi(nome, trovate[nome]))];
+    // La firma si toglie solo dalle consegne: la descrizione si mostra com'è.
+    const parti = [testoDi("Descrizione", voce, voce.testo), ...nomi.map((nome) => testoDi(nome, trovate[nome]))];
     if (!voce.pr) return parti;
     const perche = motivi(letto);
     return [...parti,
@@ -665,15 +685,23 @@
     try {
       const corpo = modifiche ? L.commentoModifiche(testo) : L.commentoApprovazione(consegneDi(mia.letto));
       if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho scritto il commento: GitHub non è collegato.");
-      if ((await fonte.statoVoce(numero)) !== "open") throw new Error("Questa voce è stata chiusa altrove: non ho scritto nulla. Premi «Aggiorna».");
+      // Prima di approvare si rilegge tutto: si approva solo ciò che si è visto.
+      const ora = modifiche ? null : await fonte.leggiVoce(mia.v);
+      if ((ora ? ora.voce.stato : await fonte.statoVoce(numero)) !== "open") throw new Error("Questa voce è stata chiusa altrove: non ho scritto nulla. Premi «Aggiorna».");
+      if (ora && !ora.completo) throw new Error("Non sono riuscito a rileggere tutto: non ho approvato. Continua su GitHub.");
+      if (ora && improntaApprovabile(ora) !== improntaApprovabile(mia.letto)) throw new Error("Requisiti o architettura sono cambiati: non ho approvato. Chiudi e riapri la voce per rileggerli.");
       const commento = await fonte.commenta(numero, corpo);
-      if (modifiche) delete bozzeVoce[numero];
+      if (modifiche) {
+        delete bozzeVoce[numero];
+        // La finestra può essere stata chiusa e riaperta durante l'invio: il testo già mandato non deve restare.
+        if (vista.v.numero === numero && $("dq-testo").value === testo) $("dq-testo").value = "";
+      }
       recenti.set(commento.id, { commento, fino: Date.now() + 120000 });
       unisciRecenti();
       disegna();
       if (ancoraAperta(mia)) $("d-voce").close();
       const issue = (mia.v.pr && (mia.letto?.voce.chiude || mia.v.chiude)[0]) || numero;
-      avvisa(`Commento pubblicato. Il lavoro non è ripartito: scrivi /squadra ${issue} in Claude Code.${avvisoFinto}`);
+      conferma(`Commento pubblicato. Il lavoro non è ripartito: scrivi /squadra ${issue} in Claude Code.${avvisoFinto}`);
     } catch (e) {
       if (ancoraAperta(mia)) $("dq-errore").textContent = e.message;
       else avvisa(e.message);
@@ -687,18 +715,18 @@
   $("dq-modifiche").addEventListener("click", () => decidi(true));
   $("dq-approva").addEventListener("click", () => decidi(false));
 
-  let conferma = null;
+  let daUnire = null;
   $("dq-unisci").addEventListener("click", () => {
     if (inviando) return;
     const { numero, titolo: nome, sha } = vista.letto.voce;
-    conferma = { mia: vista, numero, sha };
+    daUnire = { mia: vista, numero, sha };
     $("dm-domanda").textContent = `Unire la PR ${numero} «${nome}»?`;
     $("dm-errore").textContent = "";
     $("d-merge").showModal();
   });
 
   invio("f-merge", "dm-si", "dm-errore", async () => {
-    const { mia, numero, sha } = conferma;
+    const { mia, numero, sha } = daUnire;
     if (inviando) throw new Error("C'è già un invio in corso.");
     inviando = true;
     abilita();
@@ -715,7 +743,7 @@
       applicaRisolte();
       disegna();
       if (ancoraAperta(mia)) $("d-voce").close();
-      avvisa(`PR ${numero} unita: va in produzione.${avvisoFinto}`);
+      conferma(`PR ${numero} unita: va in produzione.${avvisoFinto}`);
       aggiorna();
     } catch (e) {
       // Chiusa la conferma, l'esito si vede anche nella finestra rimasta aperta, che copre l'avviso.

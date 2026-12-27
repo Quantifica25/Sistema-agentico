@@ -258,3 +258,29 @@ test("il merge è ammesso solo se tutto è in ordine", () => {
   assert.equal(L.motiviMerge(pr, [], true).length, 1);
   assert.match(L.motiviMerge(pr, [{ nome: "lento", esito: "in corso" }, { nome: "rotto", esito: "errore" }], true).join(), /lento.*rotto/);
 });
+
+test("CA8 l'esempio di SKILL.md si legge così com'è, anche con il piè di pagina", () => {
+  const skill = require("node:fs").readFileSync(require("node:path").join(__dirname, "../.claude/skills/squadra/SKILL.md"), "utf8");
+  const esempio = /```\n(### Passaggi della squadra\n[\s\S]*?)```/.exec(skill)[1];
+  const letti = L.leggiPassaggi([commento(`${esempio}\n---\n_Piè di pagina aggiunto dallo strumento_\n`)], Date.parse("2026-12-27T10:30:00Z"));
+  assert.deepEqual(letti.map((p) => [p.ruolo, p.esito]), [["product-manager", "fine"], ["developer", "inizio"]]);
+});
+
+// I job dei workflow degli agenti hanno gli stessi nomi (activation, agent, …) e la stessa app.
+test("CA17 un job fallito o in corso non è coperto da un omonimo di un altro workflow", () => {
+  const giro = (id, suite, status, conclusion) => ({ id, name: "agent", app: { id: 15368 }, check_suite: { id: suite }, status, conclusion, html_url: "https://x" });
+  for (const primo of [giro(1, 100, "completed", "failure"), giro(1, 100, "in_progress", null)]) {
+    const letti = L.controlli([primo, giro(2, 200, "completed", "skipped")], []);
+    assert.ok(letti.some((c) => c.esito !== "ok"), JSON.stringify(letti));
+  }
+});
+
+test("CA17 tra suite diverse si tiene tutto, salvo un annullato poi riuscito", () => {
+  const giro = (id, suite, conclusion, status = "completed") => ({ id, name: "agent", app: { id: 1 }, check_suite: suite && { id: suite }, status, conclusion });
+  const esiti = (...giri) => L.controlli(giri, []).map((c) => c.esito);
+  assert.deepEqual(esiti(giro(1, 100, "failure"), giro(2, 200, "success")), ["errore", "ok"]);
+  assert.deepEqual(esiti(giro(1, 100, "failure"), giro(2, 100, "success")), ["ok"]);
+  assert.deepEqual(esiti(giro(1, 100, "cancelled"), giro(2, 200, "success")), ["ok"]);
+  assert.deepEqual(esiti(giro(1, 100, "cancelled"), giro(2, 200, "skipped")), ["errore", "ok"]);
+  assert.deepEqual(esiti(giro(1, undefined, "failure"), giro(2, undefined, "success")), ["errore", "ok"]);
+});

@@ -283,18 +283,23 @@
   const soloHttps = (url) => (/^https:\/\//.test(url || "") ? url : "");
 
   function controlli(checkRuns, statuses) {
+    /* I job di workflow diversi hanno spesso gli stessi nomi e la stessa app: un giro ne sostituisce un altro
+       solo nella stessa suite. Senza la suite non si scarta nulla. */
     const ultimi = new Map();
     for (const r of checkRuns) {
-      const chiave = JSON.stringify([r.name, r.app?.id]);
+      const chiave = r.check_suite?.id == null ? r : JSON.stringify([r.name, r.app?.id, r.check_suite.id]);
       if (!(ultimi.get(chiave)?.id > r.id)) ultimi.set(chiave, r);
     }
+    // Un giro annullato e poi riuscito in un'altra suite non blocca.
+    const superato = (r) => r.conclusion === "cancelled"
+      && checkRuns.some((s) => s.name === r.name && s.app?.id === r.app?.id && s.id > r.id && s.conclusion === "success");
     const esitoDi = (r) => {
       if (r.status !== "completed") return "in corso";
       return ["success", "neutral", "skipped"].includes(r.conclusion) ? "ok" : "errore";
     };
     const STATI = { success: "ok", pending: "in corso" };
     return [
-      ...[...ultimi.values()].map((r) => ({ nome: r.name, esito: esitoDi(r), url: soloHttps(r.html_url) })),
+      ...[...ultimi.values()].filter((r) => !superato(r)).map((r) => ({ nome: r.name, esito: esitoDi(r), url: soloHttps(r.html_url) })),
       ...statuses.map((s) => ({ nome: s.context, esito: STATI[s.state] || "errore", url: soloHttps(s.target_url) })),
     ];
   }
