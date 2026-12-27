@@ -46,7 +46,7 @@
     };
   }
 
-  function celle(riga) {
+  function celle(riga, attese) {
     let t = riga.trim();
     if (t.startsWith("|")) t = t.slice(1);
     if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);
@@ -59,14 +59,19 @@
       else speciale.lastIndex = (chiusura(m[0].length, m.index) ?? m.index) + m[0].length;
     }
     tagli.push(t.length);
-    return tagli.slice(1).map((a, i) => t.slice(tagli[i] + 1, a).trim().replaceAll("\\|", "|"));
+    const pulite = (parti) => parti.map((c) => c.trim().replaceAll("\\|", "|"));
+    const conCodice = pulite(tagli.slice(1).map((a, i) => t.slice(tagli[i] + 1, a)));
+    if (attese === undefined || conCodice.length === attese) return conCodice;
+    // Backtick spaiati in celle diverse sembrano codice: se i conti tornano solo dividendo a ogni "|", si divide così.
+    const semplici = pulite(t.split(/(?<!\\)\|/));
+    return semplici.length === attese ? semplici : conCodice;
   }
 
   function inizioTabella(righe, i) {
     const sotto = righe[i + 1];
     if (!righe[i].includes("|") || !sotto?.includes("|")) return false;
     const separatore = celle(sotto);
-    return separatore.every((c) => /^:?-+:?$/.test(c)) && separatore.length === celle(righe[i]).length;
+    return separatore.every((c) => /^:?-+:?$/.test(c)) && separatore.length === celle(righe[i], separatore.length).length;
   }
 
   /* In riga. Solo gli indirizzi https senza utente né password diventano collegamenti. */
@@ -81,6 +86,8 @@
     }
   }
 
+  // Lettere, numeri, segni e simboli, tranne i riempitivi che si vedono come spazi.
+  const VISIBILE = /(?![\u3164\u115f\u1160\uffa0\u2800])[\p{L}\p{N}\p{P}\p{S}]/u;
   const FINE_URL = /[\s<>"`[\]]/g;
   const PUNTEGGIATURA = /[.,;:!?'*|»”’…]/;
 
@@ -100,7 +107,7 @@
     if (!meta) return null;
     const etichetta = s.slice(aperta, chiusa.index);
     // Un'etichetta di soli spazi o caratteri invisibili darebbe un collegamento che non si vede.
-    const figli = /[^\s\p{Cf}]/u.test(etichetta) ? inRiga(etichetta, false) : [url];
+    const figli = VISIBILE.test(etichetta) ? inRiga(etichetta, false) : [url];
     return { nodo: { t: "a", ...meta, figli: s[inizio] === "!" ? uniti(["Immagine: ", ...figli]) : figli }, fine: a + 1 };
   }
 
@@ -197,12 +204,12 @@
   }
 
   function leggiTabella(righe, i) {
-    const testa = celle(righe[i]);
+    const testa = celle(righe[i], celle(righe[i + 1]).length);
     const n = testa.length;
     let fine = i + 2;
     const corpo = [];
     for (; fine < righe.length && righe[fine].includes("|") && !recinto(righe[fine]) && !TITOLO.test(righe[fine]) && !voce(righe[fine]); fine++) {
-      const c = celle(righe[fine]);
+      const c = celle(righe[fine], n);
       // Le celle in più si uniscono all'ultima, per non perdere testo.
       if (c.length > n) c.push(c.splice(n - 1).join(" | "));
       while (c.length < n) c.push("");

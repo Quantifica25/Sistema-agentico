@@ -30,6 +30,7 @@
   // Una lettura chiesta mentre un'altra è in corso, e fino a quando il timer deve aspettare.
   let rilettura = null;
   let sospesoFino = 0;
+  let accessoScaduto = false;
   // Issue appena create: GitHub può impiegare un po' a metterle nell'elenco.
   const create = new Map();
   // Proposte con una scrittura in corso, e appena risolte: una lettura vecchia non deve riportarle.
@@ -331,7 +332,8 @@
     pulsante.textContent = si ? "Disattiva avvisi" : "Attiva avvisi";
     pulsante.disabled = !fonte.collegato();
     const stato = !fonte.collegato() ? "Collega GitHub per ricevere avvisi."
-      : si ? "Avvisi attivi."
+      : accessoScaduto ? "Letture ferme: ricollega GitHub."
+        : si ? "Avvisi attivi."
         : motivo || (!window.Notification ? SENZA_SUPPORTO : permesso === "denied" ? BLOCCATI : "Avvisi spenti.");
     // Riscrivere lo stesso testo lo farebbe rileggere a ogni minuto.
     if ($("notifiche-stato").textContent !== stato) $("notifiche-stato").textContent = stato;
@@ -431,6 +433,7 @@
         else dati.voci.unshift(voce);
       }
       applicaRisolte();
+      accessoScaduto = false;
       const senzaPassaggi = dati.commenti === null;
       unisciRecenti();
       const voci = calcolaVoci();
@@ -452,8 +455,11 @@
       }
     } catch (e) {
       // Insistere non serve: con troppe richieste si aspetta, con il token scaduto ci si ferma.
-      if (e.codice === 401) sospesoFino = Infinity;
-      else if (e.codice === 429) sospesoFino = e.fino > Date.now() ? e.fino : Date.now() + 15 * 60000;
+      if (e.codice === 401) {
+        sospesoFino = Infinity;
+        accessoScaduto = true;
+        mostraNotifiche();
+      } else if (e.codice === 429) sospesoFino = e.fino > Date.now() ? e.fino : Date.now() + 15 * 60000;
       // Un errore di lettura non copre una conferma arrivata nel frattempo.
       if (!inVista()) $("stato-dati").textContent = e.message;
       else {

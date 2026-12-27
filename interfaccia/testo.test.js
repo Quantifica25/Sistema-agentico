@@ -127,3 +127,13 @@ test("il | dentro il codice in riga non divide la cella", () => {
   assert.deepEqual(analizza("| a | b |\n|-|-|\n| `x | y` | ``|`` |\n| ` | z |")[0].righe,
     [[[code("x | y")], [code("|")]], [["`"], ["z"]]]);
 });
+
+test("riempitivi e segni invisibili non fanno da etichetta", () => {
+  for (const vuota of ["\u3164", "\u115f\u1160", "\uffa0 \u2800", "\u0301", "\ufe0f"]) {
+    assert.deepEqual(analizza(`[${vuota}](https://github.com/x)`)[0].figli[0].figli, ["https://github.com/x"], JSON.stringify(vuota));
+  }
+});
+
+test("un backtick spaiato in celle diverse non fa sparire la tabella né i backtick", () => {
+  assert.deepEqual(analizza("| ` | ` |\n|-|-|\n| ` | ` |"), [{ t: "tabella", testa: [["`"], ["`"]], righe: [[["`"], ["`"]]] }]);
+});
