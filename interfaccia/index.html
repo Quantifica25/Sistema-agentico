@@ -22,21 +22,28 @@
   <button id="avviso-chiudi" type="button">Chiudi</button>
 </div>
 <main>
-  <section aria-labelledby="t-linea">
-    <h2 id="t-linea" class="nascosto">Gli agenti</h2>
+  <section id="box-agenti" class="box" aria-labelledby="t-linea">
+    <div class="testa">
+      <h2 id="t-linea">La squadra</h2>
+      <p class="nota">Gli stati riguardano gli agenti su GitHub, non il lavoro in Claude Code.</p>
+    </div>
     <div id="coordina"></div>
     <ol id="linea" aria-label="Agenti diretti dal supervisore"></ol>
   </section>
-  <section id="tocca" aria-labelledby="t-tocca">
+  <section id="tocca" class="box" aria-labelledby="t-tocca">
     <div class="testa">
       <h2 id="t-tocca">Tocca a te</h2>
       <button id="nuova" type="button">Nuova richiesta</button>
     </div>
     <ul id="decisioni"></ul>
   </section>
-  <section aria-labelledby="t-agenti">
+  <section id="box-lavori" class="box" aria-labelledby="t-agenti">
     <h2 id="t-agenti">In mano agli agenti</h2>
     <ul id="lavori"></ul>
+  </section>
+  <section id="box-proposte" class="box" aria-labelledby="t-proposte">
+    <h2 id="t-proposte" tabindex="-1">Proposte</h2>
+    <ul id="proposte"></ul>
   </section>
 </main>
 
@@ -64,7 +71,7 @@
   </form>
 </dialog>
 
-<dialog id="d-agente" aria-labelledby="da-ruolo">
+<dialog id="d-agente" class="largo" aria-labelledby="da-ruolo">
   <form id="f-agente" method="dialog" novalidate>
     <h2 id="da-ruolo"></h2>
     <p id="da-compito"></p>
@@ -73,14 +80,28 @@
       <div>
         <label for="da-nome">Nome</label>
         <input id="da-nome" maxlength="40" autocomplete="off">
-        <label class="bottone" for="da-file">Carica un'immagine</label>
-        <input id="da-file" class="nascosto" type="file" accept="image/png,image/jpeg,image/webp">
       </div>
     </div>
-    <fieldset>
-      <legend>Oppure scegli un avatar</legend>
+    <fieldset id="da-scelte">
+      <legend>Scegli una faccina</legend>
+      <div id="da-galleria"></div>
+    </fieldset>
+    <details>
+      <summary>Personalizza</summary>
+      <fieldset id="da-faccina" aria-label="Personalizza la faccina">
+        <div id="da-tratti"></div>
+        <div id="da-colori"></div>
+        <button id="da-caso" type="button">A caso</button>
+      </fieldset>
+    </details>
+    <fieldset id="da-altri">
+      <legend>Altri avatar</legend>
       <div id="da-avatar"></div>
     </fieldset>
+    <div>
+      <label class="bottone" for="da-file">Carica un'immagine</label>
+      <input id="da-file" class="nascosto" type="file" accept="image/png,image/jpeg,image/webp">
+    </div>
     <div>
       <label for="da-modello">Modello AI</label>
       <select id="da-modello"></select>
@@ -91,11 +112,13 @@
       <p id="da-esito" class="nota" role="status"></p>
     </div>
     <p id="da-ultima"></p>
-    <p id="da-errore" class="errore" role="alert"></p>
     <p id="da-nota" class="nota"></p>
-    <div class="azioni">
-      <button type="button" data-chiudi>Annulla</button>
-      <button id="da-salva" class="primario" type="submit">Salva</button>
+    <div class="piede">
+      <p id="da-errore" class="errore" role="alert"></p>
+      <div class="azioni">
+        <button type="button" data-chiudi>Annulla</button>
+        <button id="da-salva" class="primario" type="submit">Salva</button>
+      </div>
     </div>
   </form>
 </dialog>
@@ -126,6 +149,7 @@
     <p id="dv-voce"></p>
     <p id="dv-approva"></p>
     <p id="dv-costo"></p>
+    <p id="dv-chiave" class="nota"></p>
     <p id="dv-errore" class="errore" role="alert"></p>
     <div class="azioni">
       <button type="button" data-chiudi>Annulla</button>
@@ -156,6 +180,7 @@
 </dialog>
 
 <script src="logica.js"></script>
+<script src="faccina.js"></script>
 <script src="github.js"></script>
 <script src="esempio.js"></script>
 <script src="app.js"></script>

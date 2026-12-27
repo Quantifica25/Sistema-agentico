@@ -100,6 +100,24 @@
     .map((c) => `### ${c.etichetta}\n\n${richiesta[c.id].replace(/\r\n?/g, "\n").trim() || "_No response_"}`)
     .join("\n\n");
 
+  /* La frase mostrata per una proposta: il testo sotto «Beneficio», altrimenti la prima riga utile. */
+  function sintesi(corpo) {
+    const righe = (corpo || "").slice(0, 5000).replace(/<!--[\s\S]*?-->/g, "").split(/\r\n?|\n/).map((r) => r.trim());
+    const titolo = (r) => /^#{1,6}\s/.test(r);
+    const utile = (r) => r && !titolo(r) && r !== "_No response_" && !/^-{3,}$/.test(r);
+    const inizio = righe.findIndex((r) => titolo(r) && /^#+\s*beneficio\s*:?$/i.test(r));
+    let sotto = [];
+    if (inizio >= 0) {
+      const resto = righe.slice(inizio + 1);
+      const fine = resto.findIndex(titolo);
+      sotto = resto.slice(0, fine < 0 ? resto.length : fine).filter(utile);
+    }
+    // Si conta per caratteri interi, per non spezzare le emoji.
+    const testo = [...(sotto.join(" ") || righe.find(utile) || "")];
+    if (!testo.length) return "Nessuna descrizione";
+    return testo.length > 200 ? `${testo.slice(0, 199).join("").trimEnd()}…` : testo.join("");
+  }
+
   function numeroDi(esecuzione) {
     const n = /#(\d+)$/.exec(esecuzione.titolo);
     return n ? Number(n[1]) : null;
@@ -115,6 +133,8 @@
      se il suo nome finisce con il numero, come "Architect #12". */
   function tappa(voce, esecuzioni = [], voci = []) {
     const ha = (e) => voce.etichette.includes(e);
+    // Finché una persona non l'accetta, una proposta non è lavoro di nessuno.
+    if (!voce.pr && ha("proposta")) return { dove: "proposta", tocca: "proposta", testo: "Proposta", avvia: [] };
     const adatti = RUOLI.filter((r) => r.su.includes(voce.pr ? "pr" : "issue"));
     const attivo = adatti.find((r) => esecuzioni.some((e) => e.workflow === percorsoWorkflow(r.id) && e.stato !== "completed" && numeroDi(e) === voce.numero));
     if (attivo) return { dove: attivo.id, tocca: "agente", testo: "In corso", avvia: [] };
@@ -153,5 +173,5 @@
     return { stato: "errore", icona: "errore", testo: "Ultimo avvio non riuscito", ultima };
   }
 
-  return { RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, controllaRichiesta, corpoRichiesta, tappa, issueChiuse, numeroDi, statoAgente };
+  return { RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, controllaRichiesta, corpoRichiesta, sintesi, tappa, issueChiuse, numeroDi, statoAgente };
 });

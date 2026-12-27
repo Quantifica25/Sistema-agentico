@@ -132,3 +132,24 @@ test("CA4 una issue senza etichette è una richiesta nuova che tocca alla person
   assert.equal(t.tocca, "persona");
   assert.equal(t.testo, "Richiesta nuova");
 });
+
+test("CA13 la sintesi è il testo sotto «Beneficio», altrimenti la prima riga utile, al massimo di 200 caratteri", () => {
+  assert.equal(L.sintesi("Intro\r\n\r\n### Beneficio\r\n\r\nMeno errori.\r\nPiù veloce.\r\n\r\n### Che cosa cambia\r\nTutto"), "Meno errori. Più veloce.");
+  assert.equal(L.sintesi("## Titolo\n<!-- nota -->\n\nPrima riga <b>utile</b>\nSeconda"), "Prima riga <b>utile</b>");
+  assert.equal(L.sintesi("### Beneficio\n\n_No response_\n\n### Altro\nTesto"), "Testo");
+  for (const vuoto of [null, "", " \n\n", "### Beneficio\n"]) assert.equal(L.sintesi(vuoto), "Nessuna descrizione");
+  const lunga = L.sintesi("x".repeat(500));
+  assert.equal(lunga.length, 200);
+  assert.ok(lunga.endsWith("…"));
+});
+
+test("la sintesi legge solo i primi 5000 caratteri del corpo", () => {
+  assert.equal(L.sintesi(`${"\n".repeat(5000)}Testo oltre il limite`), "Nessuna descrizione");
+  assert.ok(L.sintesi("<!--".repeat(100000)).length <= 200);
+});
+
+test("CA13 una proposta non tocca ancora a nessuno e non si può avviare", () => {
+  const t = L.tappa(voce(["proposta", "agente-progetta"], { numero: 3 }));
+  assert.deepEqual([t.tocca, t.avvia], ["proposta", []]);
+  assert.equal(L.tappa(voce(["proposta"], { pr: true })).tocca, "persona");
+});
