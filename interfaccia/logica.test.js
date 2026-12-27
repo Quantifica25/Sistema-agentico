@@ -153,3 +153,134 @@ test("CA13 una proposta non tocca ancora a nessuno e non si può avviare", () =>
   assert.deepEqual([t.tocca, t.avvia], ["proposta", []]);
   assert.equal(L.tappa(voce(["proposta"], { pr: true })).tocca, "persona");
 });
+
+const ORA = Date.parse("2026-12-27T12:00:00Z");
+const fa = (minuti) => new Date(ORA - minuti * 60000).toISOString().replace(".000", "");
+const commento = (testo, altro) => ({ id: 1, numero: 7, legame: "OWNER", bot: false, creato: fa(30), testo, url: "u", ...altro });
+const passaggi = (righe, altro) => commento(`### Passaggi della squadra  \r\nTesto.\r\n\r\n${righe.join("\r\n")}`, altro);
+
+test("i passaggi valgono solo se scritti bene, da chi può scrivere e non nel futuro", () => {
+  const riga = `- Developer: inizio · ${fa(10)}`;
+  assert.deepEqual(L.leggiPassaggi([passaggi([riga])], ORA), [{ numero: 7, ruolo: "developer", esito: "inizio", ora: ORA - 600000 }]);
+  assert.deepEqual(L.leggiPassaggi([passaggi([riga], { legame: "NONE" })], ORA), []);
+  assert.deepEqual(L.leggiPassaggi([passaggi([riga], { legame: "CONTRIBUTOR", bot: true })], ORA), []);
+  assert.deepEqual(L.leggiPassaggi([commento(`Ciao\n### Passaggi della squadra\n${riga}`)], ORA), []);
+  const sbagliate = [`- Capo: inizio · ${fa(1)}`, "- QA: inizio", `- QA: quasi · ${fa(1)}`, "- QA: inizio · 2026-02-30T10:00Z", "- QA: inizio · 2026-13-01T10:00Z", `- QA: inizio · ${fa(-6)}`];
+  assert.deepEqual(L.leggiPassaggi([passaggi(sbagliate)], ORA), []);
+  assert.equal(L.leggiPassaggi([passaggi([`- QA: inizio · ${fa(-4)}`])], ORA).length, 1);
+});
+
+test("conta l'ultimo passaggio, e dopo 60 minuti non si hanno notizie", () => {
+  const letti = L.leggiPassaggi([
+    passaggi([`- Developer: inizio · ${fa(20)}`, `- QA: inizio · ${fa(61)}`, `- Reviewer: inizio · ${fa(30)}`, `- DevOps: inizio · ${fa(50)}`, `- DevOps: fine · ${fa(40)}`]),
+    passaggi([`- Developer: fine · ${fa(5)}`, `- Reviewer: inizio · ${fa(2)}`], { numero: 8 }),
+  ], ORA);
+  assert.deepEqual(L.passaggioDi("developer", letti, ORA), { numero: 7, ora: ORA - 1200000, ruolo: "developer", scaduto: false });
+  assert.equal(L.passaggioDi("qa", letti, ORA).scaduto, true);
+  assert.equal(L.passaggioDi("qa", letti, ORA - 120000).scaduto, false);
+  assert.equal(L.passaggioDi("reviewer", letti, ORA).numero, 8);
+  assert.equal(L.passaggioDi("devops", letti, ORA), null);
+  assert.equal(L.passaggioDi("project-manager", letti, ORA).numero, 8);
+  assert.equal(L.passaggioDi("project-manager", letti, ORA + 2 * 3600000), null);
+});
+
+test("un'esecuzione aperta su GitHub vince sul passaggio", () => {
+  const dorme = { stato: "attesa", icona: "dorme", testo: "Dormiente" };
+  const gira = { stato: "lavoro", icona: "coda", testo: "In partenza" };
+  assert.equal(L.statoConPassaggio(gira, { scaduto: false }), gira);
+  assert.equal(L.statoConPassaggio(dorme, null), dorme);
+  assert.equal(L.statoConPassaggio(dorme, { scaduto: false }).testo, "Al lavoro in Claude Code");
+  assert.equal(L.statoConPassaggio(dorme, { scaduto: true }).icona, "dorme");
+});
+
+test("un passaggio aperto porta la voce, o la pull request che la chiude, agli agenti", () => {
+  const letti = [{ numero: 7, ruolo: "qa", esito: "inizio", ora: ORA - 60000 }];
+  const issue = voce(["piano-da-approvare"], { numero: 7, chiude: [] });
+  assert.deepEqual(L.tappa(issue, [], [], letti, ORA), { dove: "qa", tocca: "agente", testo: "In corso in Claude Code", avvia: [], da: ORA - 60000 });
+  assert.equal(L.tappa(voce([], { pr: true, numero: 9, chiude: [7] }), [], [], letti, ORA).dove, "qa");
+  assert.equal(L.tappa(issue, [], [], letti, ORA + 2 * 3600000).tocca, "persona");
+  assert.equal(L.tappa(voce(["proposta"], { numero: 7, chiude: [] }), [], [], letti, ORA).tocca, "proposta");
+});
+
+test("una consegna si riconosce anche con la firma, e solo da chi è fidato", () => {
+  assert.equal(L.titoloConsegna('<img src="x"> **Bussola** · Product Manager\r\n\r\n## Requisiti\r\nTesto'), "Requisiti");
+  assert.equal(L.titoloConsegna("## Architettura"), "Architettura");
+  for (const t of ["Vedi:\n## Requisiti", "## Requisiti di legge", "### Requisiti", ""]) assert.equal(L.titoloConsegna(t), null, t);
+  const letti = L.consegne([
+    commento("## Requisiti\nvecchi", { creato: fa(50) }),
+    commento("## Requisiti\nnuovi", { creato: fa(20) }),
+    commento("## Requisiti\nfalsi", { creato: fa(1), legame: "NONE" }),
+    commento("## Validazione", { legame: "NONE", bot: true, numero: 8 }),
+    commento("## Revisione", { numero: 99 }),
+  ], [7, 8]);
+  assert.deepEqual(Object.keys(letti), ["Requisiti", "Validazione"]);
+  assert.equal(letti.Requisiti.testo, "## Requisiti\nnuovi");
+});
+
+test("la decisione resta finché non arriva una consegna o un passaggio", () => {
+  const v = { numero: 9, chiude: [7] };
+  const chiesta = commento(L.commentoModifiche("## Requisiti\nrifalli"), { numero: 9 });
+  assert.equal(L.titoloConsegna(chiesta.testo), null);
+  assert.equal(L.decisione(v, [chiesta], ORA), "modifiche");
+  assert.equal(L.decisione(v, [{ ...chiesta, legame: "NONE" }], ORA), null);
+  assert.equal(L.decisione(v, [chiesta, commento("## Consegna", { creato: fa(10) })], ORA), null);
+  assert.equal(L.decisione(v, [chiesta, commento("## Consegna", { creato: fa(40) })], ORA), "modifiche");
+  assert.equal(L.decisione(v, [chiesta, passaggi([`- Developer: inizio · ${fa(5)}`])], ORA), null);
+  const approvata = commento(L.commentoApprovazione({ Requisiti: { creato: fa(60), url: "r" } }), { numero: 9, creato: fa(3) });
+  assert.match(approvata.testo, /^\*\*Approvato dall'interfaccia\*\*\n\nApprovo i requisiti del 27 dicembre 2026.*UTC \(r\)\.$/);
+  assert.equal(L.decisione(v, [approvata, chiesta], ORA), "approvata");
+});
+
+test("la richiesta di modifiche vuota o enorme è rifiutata", () => {
+  assert.notEqual(L.controllaModifiche(" \n "), "");
+  assert.notEqual(L.controllaModifiche("x".repeat(60001)), "");
+  assert.equal(L.controllaModifiche("x"), "");
+});
+
+test("dei controlli conta l'ultimo giro, e un esito sconosciuto è un errore", () => {
+  const giro = (id, name, conclusion, status = "completed") => ({ id, name, app: { id: 1 }, status, conclusion, html_url: "https://x" });
+  const letti = L.controlli([giro(2, "a", "success"), giro(1, "a", "cancelled"), giro(3, "b", "skipped"), giro(4, "c", "stale"), giro(5, "d", null, "queued")],
+    [{ context: "Vercel – x", state: "pending", target_url: "javascript:alert(1)" }, { context: "y", state: "error" }]);
+  assert.deepEqual(letti.map((c) => c.esito), ["ok", "ok", "errore", "in corso", "in corso", "errore"]);
+  assert.equal(letti[4].url, "");
+});
+
+test("il merge è ammesso solo se tutto è in ordine", () => {
+  const pr = { stato: "open", unita: false, base: "main", repo: "Quantifica25/Sistema-agentico", sha: "abc", bozza: false, mergeable: true, statoUnione: "clean" };
+  const ok = [{ nome: "t", esito: "ok" }];
+  assert.deepEqual(L.motiviMerge(pr, ok, true), []);
+  for (const cambio of [{ stato: "closed" }, { unita: true }, { unita: undefined }, { base: "altro" }, { repo: "x/y" }, { repo: undefined }, { sha: "" }, { bozza: true }, { bozza: undefined },
+    { mergeable: null }, { mergeable: false }, { mergeable: undefined }, { statoUnione: "behind" }, { statoUnione: "unknown" }]) {
+    assert.equal(L.motiviMerge({ ...pr, ...cambio }, ok, true).length, 1, JSON.stringify(cambio));
+  }
+  assert.match(L.motiviMerge({ ...pr, statoUnione: "blocked" }, ok, true)[0], /Agenti compilati/);
+  assert.equal(L.motiviMerge(pr, ok, false).length, 1);
+  assert.equal(L.motiviMerge(pr, [], true).length, 1);
+  assert.match(L.motiviMerge(pr, [{ nome: "lento", esito: "in corso" }, { nome: "rotto", esito: "errore" }], true).join(), /lento.*rotto/);
+});
+
+test("CA8 l'esempio di SKILL.md si legge così com'è, anche con il piè di pagina", () => {
+  const skill = require("node:fs").readFileSync(require("node:path").join(__dirname, "../.claude/skills/squadra/SKILL.md"), "utf8");
+  const esempio = /```\n(### Passaggi della squadra\n[\s\S]*?)```/.exec(skill)[1];
+  const letti = L.leggiPassaggi([commento(`${esempio}\n---\n_Piè di pagina aggiunto dallo strumento_\n`)], Date.parse("2026-12-27T10:30:00Z"));
+  assert.deepEqual(letti.map((p) => [p.ruolo, p.esito]), [["product-manager", "fine"], ["developer", "inizio"]]);
+});
+
+// I job dei workflow degli agenti hanno gli stessi nomi (activation, agent, …) e la stessa app.
+test("CA17 un job fallito o in corso non è coperto da un omonimo di un altro workflow", () => {
+  const giro = (id, suite, status, conclusion) => ({ id, name: "agent", app: { id: 15368 }, check_suite: { id: suite }, status, conclusion, html_url: "https://x" });
+  for (const primo of [giro(1, 100, "completed", "failure"), giro(1, 100, "in_progress", null)]) {
+    const letti = L.controlli([primo, giro(2, 200, "completed", "skipped")], []);
+    assert.ok(letti.some((c) => c.esito !== "ok"), JSON.stringify(letti));
+  }
+});
+
+test("CA17 tra suite diverse si tiene tutto, salvo un annullato poi riuscito", () => {
+  const giro = (id, suite, conclusion, status = "completed") => ({ id, name: "agent", app: { id: 1 }, check_suite: suite && { id: suite }, status, conclusion });
+  const esiti = (...giri) => L.controlli(giri, []).map((c) => c.esito);
+  assert.deepEqual(esiti(giro(1, 100, "failure"), giro(2, 200, "success")), ["errore", "ok"]);
+  assert.deepEqual(esiti(giro(1, 100, "failure"), giro(2, 100, "success")), ["ok"]);
+  assert.deepEqual(esiti(giro(1, 100, "cancelled"), giro(2, 200, "success")), ["ok"]);
+  assert.deepEqual(esiti(giro(1, 100, "cancelled"), giro(2, 200, "skipped")), ["errore", "ok"]);
+  assert.deepEqual(esiti(giro(1, undefined, "failure"), giro(2, undefined, "success")), ["errore", "ok"]);
+});

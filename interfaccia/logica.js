@@ -131,7 +131,7 @@
      e quali agenti si possono avviare. GitHub toglie l'etichetta di avvio appena
      l'agente parte: da quel momento lo si riconosce dall'esecuzione aperta,
      se il suo nome finisce con il numero, come "Architect #12". */
-  function tappa(voce, esecuzioni = [], voci = []) {
+  function tappa(voce, esecuzioni = [], voci = [], passaggi = [], adesso) {
     const ha = (e) => voce.etichette.includes(e);
     // Finché una persona non l'accetta, una proposta non è lavoro di nessuno.
     if (!voce.pr && ha("proposta")) return { dove: "proposta", tocca: "proposta", testo: "Proposta", avvia: [] };
@@ -140,6 +140,8 @@
     if (attivo) return { dove: attivo.id, tocca: "agente", testo: "In corso", avvia: [] };
     const richiesto = adatti.find((r) => ha(r.etichetta));
     if (richiesto) return { dove: richiesto.id, tocca: "agente", testo: "Avvio richiesto", avvia: [] };
+    const inCorso = piuRecente(passaggi.filter((p) => aperto(p, adesso) && numeriDi(voce).includes(p.numero)));
+    if (inCorso) return { dove: inCorso.ruolo, tocca: "agente", testo: "In corso in Claude Code", avvia: [], da: inCorso.ora };
     const persona = (dove, testo, ...avvia) => ({ dove, tocca: "persona", testo, avvia });
     if (voce.pr) {
       return voce.bozza
@@ -173,5 +175,157 @@
     return { stato: "errore", icona: "errore", testo: "Ultimo avvio non riuscito", ultima };
   }
 
-  return { RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, controllaRichiesta, corpoRichiesta, sintesi, tappa, issueChiuse, numeroDi, statoAgente };
+  /* Commenti, passaggi di Claude Code e decisioni. Gli orari `adesso` sono in millisecondi. */
+  const fidato = (c) => ["OWNER", "MEMBER", "COLLABORATOR"].includes(c.legame);
+  const righeDi = (testo) => (testo || "").split(/\r\n?|\n/).map((r) => r.trimEnd());
+  const primaRiga = (c) => righeDi(c.testo)[0];
+
+  /* Gli agenti firmano con un'immagine sulla prima riga: non fa parte del testo. */
+  function senzaFirma(testo) {
+    const righe = righeDi(testo);
+    while (righe.length && !righe[0]) righe.shift();
+    if (righe[0]?.startsWith("<img ")) {
+      righe.shift();
+      while (righe.length && !righe[0]) righe.shift();
+    }
+    return righe.join("\n");
+  }
+
+  const titoloConsegna = (testo) => /^## (Requisiti|Architettura|Consegna|Validazione|Revisione|Rilascio)(?:\n|$)/.exec(senzaFirma(testo))?.[1] ?? null;
+
+  function consegne(commenti, numeri) {
+    const trovate = {};
+    for (const c of commenti) {
+      const nome = (fidato(c) || c.bot) && numeri.includes(c.numero) && titoloConsegna(c.testo);
+      if (nome && !(Date.parse(trovate[nome]?.creato) > Date.parse(c.creato))) trovate[nome] = c;
+    }
+    return trovate;
+  }
+
+  const TITOLO_PASSAGGI = "### Passaggi della squadra";
+  const RIGA_PASSAGGIO = /^- (Product Manager|Architect|Developer|QA|Reviewer|DevOps): (inizio|fine|non riuscito) · (\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z)$/;
+  const SCADENZA = 60 * 60000;
+  const SCARTO_OROLOGI = 5 * 60000;
+  const aperto = (p, adesso) => p.esito === "inizio" && adesso - p.ora <= SCADENZA;
+  const piuRecente = (passaggi) => passaggi.reduce((a, p) => (!a || p.ora >= a.ora ? p : a), null);
+  const numeriDi = (voce) => [voce.numero, ...(voce.chiude || [])];
+
+  function leggiPassaggi(commenti, adesso) {
+    const ultimi = new Map();
+    for (const c of commenti) {
+      if (!fidato(c) || primaRiga(c) !== TITOLO_PASSAGGI) continue;
+      for (const riga of righeDi(c.testo)) {
+        const [, nome, esito, data] = RIGA_PASSAGGIO.exec(riga) || [];
+        const ora = Date.parse(data);
+        // Il confronto con la data riscritta scarta i giorni che non esistono, come il 30 febbraio.
+        if (Number.isNaN(ora) || new Date(ora).toISOString().slice(0, 16) !== data.slice(0, 16) || ora > adesso + SCARTO_OROLOGI) continue;
+        const ruolo = RUOLI.find((r) => r.ruolo === nome).id;
+        const chiave = `${c.numero} ${ruolo}`;
+        if (!(ultimi.get(chiave)?.ora > ora)) ultimi.set(chiave, { numero: c.numero, ruolo, esito, ora });
+      }
+    }
+    return [...ultimi.values()];
+  }
+
+  function passaggioDi(ruoloId, passaggi, adesso) {
+    const dirige = ruoloId === "project-manager";
+    const suoi = dirige ? passaggi : passaggi.filter((p) => p.ruolo === ruoloId);
+    const attivo = piuRecente(suoi.filter((p) => aperto(p, adesso)));
+    const scelto = attivo || (!dirige && piuRecente(suoi));
+    if (!scelto || scelto.esito !== "inizio") return null;
+    return { numero: scelto.numero, ora: scelto.ora, ruolo: scelto.ruolo, scaduto: !attivo };
+  }
+
+  function statoConPassaggio(statoGitHub, p) {
+    if (statoGitHub.stato === "lavoro" || !p) return statoGitHub;
+    return p.scaduto
+      ? { stato: "attesa", icona: "dorme", testo: "Nessuna notizia da Claude Code", claude: p }
+      : { stato: "lavoro", icona: "lavoro", testo: "Al lavoro in Claude Code", claude: p };
+  }
+
+  // La prima riga fissa impedisce che il testo libero passi per un passaggio o una consegna.
+  const APPROVATO = "**Approvato dall'interfaccia**";
+  const MODIFICHE = "**Modifiche chieste dall'interfaccia**";
+  const MODIFICHE_MASSIMO = 60000;
+
+  function controllaModifiche(testo) {
+    if (!testo.trim()) return "Scrivi che cosa cambiare.";
+    if (testo.length > MODIFICHE_MASSIMO) return `Il testo può avere al massimo ${MODIFICHE_MASSIMO.toLocaleString("it")} caratteri.`;
+    return "";
+  }
+
+  const commentoModifiche = (testo) => `${MODIFICHE}\n\n${testo.replace(/\r\n?/g, "\n").trim()}`;
+
+  function commentoApprovazione(trovate) {
+    const parti = [["Requisiti", "i requisiti"], ["Architettura", "l'architettura"]].filter(([nome]) => trovate[nome]).map(([nome, frase]) => {
+      const data = new Date(trovate[nome].creato).toLocaleString("it", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" });
+      return `${frase} del ${data} UTC (${trovate[nome].url})`;
+    });
+    if (!parti.length) throw new Error("Non ci sono requisiti né architettura da approvare.");
+    return `${APPROVATO}\n\nApprovo ${parti.join(" e ")}.`;
+  }
+
+  function decisione(voce, commenti, adesso) {
+    const esiti = { [APPROVATO]: "approvata", [MODIFICHE]: "modifiche" };
+    let ultima = null;
+    for (const c of commenti) {
+      if (c.numero !== voce.numero || !fidato(c) || !Object.hasOwn(esiti, primaRiga(c))) continue;
+      if (!ultima || Date.parse(c.creato) >= Date.parse(ultima.creato)) ultima = c;
+    }
+    if (!ultima) return null;
+    const numeri = numeriDi(voce);
+    const dopo = Date.parse(ultima.creato);
+    const superata = Object.values(consegne(commenti, numeri)).some((c) => Date.parse(c.creato) > dopo)
+      || leggiPassaggi(commenti, adesso).some((p) => numeri.includes(p.numero) && p.ora > dopo);
+    return superata ? null : esiti[primaRiga(ultima)];
+  }
+
+  const soloHttps = (url) => (/^https:\/\//.test(url || "") ? url : "");
+
+  function controlli(checkRuns, statuses) {
+    /* I job di workflow diversi hanno spesso gli stessi nomi e la stessa app: un giro ne sostituisce un altro
+       solo nella stessa suite. Senza la suite non si scarta nulla. */
+    const ultimi = new Map();
+    for (const r of checkRuns) {
+      const chiave = r.check_suite?.id == null ? r : JSON.stringify([r.name, r.app?.id, r.check_suite.id]);
+      if (!(ultimi.get(chiave)?.id > r.id)) ultimi.set(chiave, r);
+    }
+    // Un giro annullato e poi riuscito in un'altra suite non blocca.
+    const superato = (r) => r.conclusion === "cancelled"
+      && checkRuns.some((s) => s.name === r.name && s.app?.id === r.app?.id && s.id > r.id && s.conclusion === "success");
+    const esitoDi = (r) => {
+      if (r.status !== "completed") return "in corso";
+      return ["success", "neutral", "skipped"].includes(r.conclusion) ? "ok" : "errore";
+    };
+    const STATI = { success: "ok", pending: "in corso" };
+    return [
+      ...[...ultimi.values()].filter((r) => !superato(r)).map((r) => ({ nome: r.name, esito: esitoDi(r), url: soloHttps(r.html_url) })),
+      ...statuses.map((s) => ({ nome: s.context, esito: STATI[s.state] || "errore", url: soloHttps(s.target_url) })),
+    ];
+  }
+
+  /* Vuoto solo se si può unire: ogni valore mancante o inatteso diventa un motivo per non farlo. */
+  function motiviMerge(pr, elenco, completo) {
+    const motivi = [];
+    const nomi = (esito) => elenco.filter((c) => c.esito === esito).map((c) => c.nome).join(", ");
+    if (completo !== true) motivi.push("Non ho letto tutta la pull request.");
+    if (pr.stato !== "open" || pr.unita !== false) motivi.push("La pull request non è aperta o è già stata unita.");
+    if (pr.base !== "main") motivi.push("Non va verso il ramo main.");
+    if (pr.repo !== "Quantifica25/Sistema-agentico") motivi.push("Il ramo non è di questo repository.");
+    if (!pr.sha) motivi.push("Non conosco l'ultimo commit.");
+    if (pr.bozza !== false) motivi.push("È ancora una bozza.");
+    if (pr.mergeable === false) motivi.push("Ha conflitti con main.");
+    else if (pr.mergeable !== true) motivi.push("GitHub sta ancora calcolando se si può unire: riapri tra poco.");
+    else if (pr.bozza === false && !["clean", "unstable", "has_hooks"].includes(pr.statoUnione)) {
+      motivi.push(pr.statoUnione === "blocked"
+        ? "La protezione di main blocca il merge: serve il controllo «Agenti compilati» riuscito."
+        : `GitHub non la considera pronta (stato «${pr.statoUnione}»).`);
+    }
+    if (!elenco.length) motivi.push("Non ha nessun controllo.");
+    if (nomi("in corso")) motivi.push(`Controlli ancora in corso: ${nomi("in corso")}.`);
+    if (nomi("errore")) motivi.push(`Controlli non riusciti: ${nomi("errore")}.`);
+    return motivi;
+  }
+
+  return { fidato, senzaFirma, titoloConsegna, consegne, leggiPassaggi, passaggioDi, statoConPassaggio, decisione, commentoApprovazione, commentoModifiche, controllaModifiche, controlli, motiviMerge, RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, controllaRichiesta, corpoRichiesta, sintesi, tappa, issueChiuse, numeroDi, statoAgente };
 });

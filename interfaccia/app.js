@@ -23,11 +23,19 @@
   let dati = null;
   let inCorso = false;
   let avvisi = 0;
+  let guastoDetto = false;
   // Issue appena create: GitHub può impiegare un po' a metterle nell'elenco.
   const create = new Map();
   // Proposte con una scrittura in corso, e appena risolte: una lettura vecchia non deve riportarle.
   const inSospeso = new Set();
   const risolte = new Map();
+  // Commenti appena scritti: una lettura può non riportarli ancora.
+  const recenti = new Map();
+  let passaggi = [];
+  // La finestra di lettura aperta, le bozze per numero e l'unica scrittura ammessa alla volta.
+  let vista = null;
+  const bozzeVoce = {};
+  let inviando = false;
 
   /* I testi arrivano da issue pubbliche: si inseriscono sempre come testo, mai come HTML. */
   function el(tag, attributi = {}, ...figli) {
@@ -66,12 +74,19 @@
     return el("span", { class: `segno ${tipo}`, "aria-hidden": "true" }, svg);
   }
 
+  const daQuanto = (data) => {
+    const minuti = Math.max(0, Math.round((Date.now() - new Date(data)) / 60000));
+    return `da ${minuti < 1 ? "meno di un minuto" : `${minuti} min`}`;
+  };
+
   /* Al lavoro si dice che cosa fa, su quale voce e da quanto. */
   function testoStato(r, s) {
+    const p = s.claude;
+    if (p?.scaduto) return `Nessuna notizia da Claude Code su #${p.numero}, ultimo avvio ${quando(p.ora)}`;
+    if (p) return `${r.id === "project-manager" ? "Dirige la squadra" : GESTI[r.id]} #${p.numero}, ${daQuanto(p.ora)} · Claude Code`;
     if (s.icona !== "lavoro") return s.testo;
     const n = L.numeroDi(s.ultima);
-    const minuti = Math.max(0, Math.round((Date.now() - new Date(s.ultima.data)) / 60000));
-    return `${GESTI[r.id]}${n ? ` #${n}` : ""}, da ${minuti < 1 ? "meno di un minuto" : `${minuti} min`}`;
+    return `${GESTI[r.id]}${n ? ` #${n}` : ""}, ${daQuanto(s.ultima.data)}`;
   }
 
   const modelloDi = (r) => L.MODELLI.find((m) => m.id === dati?.profili[r.id]?.modello);
@@ -85,11 +100,13 @@
     return f.format(-Math.round(minuti / 1440), "day");
   }
 
-  const statoDi = (r) => L.statoAgente(dati.esecuzioni.filter((e) => e.workflow === L.percorsoWorkflow(r.id)), dati.installati.includes(r.id));
+  const statoDi = (r) => L.statoConPassaggio(
+    L.statoAgente(dati.esecuzioni.filter((e) => e.workflow === L.percorsoWorkflow(r.id)), dati.installati.includes(r.id)),
+    L.passaggioDi(r.id, passaggi, Date.now()));
 
   function schedaAgente(r, grado, frase) {
     const s = statoDi(r);
-    return el("button", { type: "button", class: `agente ${s.stato}`, onclick: () => apriAgente(r) },
+    return el("button", { type: "button", class: `agente ${s.stato}`, "data-fuoco": `agente-${r.id}`, onclick: () => apriAgente(r) },
       el("span", { class: "volto" }, ritrattoDi(r), iconaStato(s.icona)),
       el("strong", {}, nomeDi(r)),
       el("span", { class: "ruolo" }, grado ? `${r.ruolo}, ${grado.toLowerCase()}` : r.ruolo),
@@ -99,14 +116,20 @@
       el("span", { class: "nascosto" }, "Modifica nome, avatar, modello e prompt"));
   }
 
+  const numeroVoce = (v) => el("span", { class: "numero" }, `${v.pr ? "PR" : "Issue"} ${v.numero}`);
+
   function titolo(v) {
     const testo = `${v.titolo} `;
-    const numero = el("span", { class: "numero" }, `${v.pr ? "PR" : "Issue"} ${v.numero}`);
-    return v.url ? el("a", { href: v.url, target: "_blank", rel: "noopener" }, testo, numero) : el("span", { class: "titolo" }, testo, numero);
+    return v.url ? el("a", { href: v.url, target: "_blank", rel: "noopener", "data-fuoco": `link-${v.numero}` }, testo, numeroVoce(v))
+      : el("span", { class: "titolo" }, testo, numeroVoce(v));
   }
 
   function disegna() {
-    const voci = dati.voci.map((v) => ({ ...v, tappa: L.tappa(v, dati.esecuzioni, dati.voci) }));
+    // La pagina si ridisegna anche da sola: il focus deve restare dov'era.
+    const fuoco = document.activeElement?.dataset?.fuoco;
+    const adesso = Date.now();
+    passaggi = L.leggiPassaggi(dati.commenti || [], adesso);
+    const voci = dati.voci.map((v) => ({ ...v, tappa: L.tappa(v, dati.esecuzioni, dati.voci, passaggi, adesso) }));
     const linea = L.RUOLI.filter((r) => r.id !== "project-manager").flatMap((r) => {
       const nodi = [el("li", {}, schedaAgente(r))];
       const varco = DOPO[r.id];
@@ -136,11 +159,16 @@
     $("lavori").replaceChildren(...(righe.length ? righe : [el("li", { class: "vuoto" }, "Nessun agente è al lavoro.")]));
     const proposte = voci.filter((v) => v.tappa.tocca === "proposta");
     $("proposte").replaceChildren(...(proposte.length ? proposte.map(rigaProposta) : [el("li", { class: "vuoto" }, "Nessuna proposta. Arrivano quando la squadra finisce un lavoro.")]));
+    if (fuoco) {
+      const stesso = document.querySelector(`[data-fuoco="${fuoco}"]`);
+      if (stesso) stesso.focus({ preventScroll: true });
+      else if (fuoco.startsWith("voce-")) $("t-tocca").focus({ preventScroll: true });
+    }
   }
 
   function rigaProposta(v) {
     const pulsante = (azione, testo, classe) => el("button", {
-      type: "button", class: classe, "data-azione": `${azione}-${v.numero}`, disabled: inSospeso.has(v.numero),
+      type: "button", class: classe, "data-azione": `${azione}-${v.numero}`, "data-fuoco": `${azione}-${v.numero}`, disabled: inSospeso.has(v.numero),
       onclick: () => risolvi(v, azione),
     }, testo, el("span", { class: "nascosto" }, ` «${v.titolo}»`));
     return el("li", {}, el("div", {}, titolo(v), el("p", {}, v.sintesi)),
@@ -188,20 +216,25 @@
 
   function rigaDecisione(v) {
     const agenti = v.tappa.avvia.map((id) => L.RUOLI.find((r) => r.id === id));
+    const esito = dati.commenti && L.decisione(v, dati.commenti, Date.now());
+    const apri = el("button", { type: "button", class: "apri", "data-fuoco": `voce-${v.numero}`, onclick: () => apriVoce(v) }, `${v.titolo} `, numeroVoce(v));
     return el("li", {},
-      el("div", {}, titolo(v), el("p", {}, `${v.tappa.testo}. Aggiornata ${quando(v.aggiornata)}.`)),
+      el("div", {}, apri,
+        esito && el("strong", { class: "esito" }, esito === "approvata" ? "Approvata" : "Modifiche chieste"),
+        el("p", {}, `${v.tappa.testo}. Aggiornata ${quando(v.aggiornata)}.`)),
       el("span", { class: "azioni" }, ...agenti.map((r) => {
         if (!dati.installati.includes(r.id)) return el("span", { class: "nota" }, `${r.ruolo} non è ancora attivo`);
         // Se il numero manca, l'esecuzione potrebbe riguardare proprio questa voce.
         const incerta = dati.esecuzioni.some((e) => e.workflow === L.percorsoWorkflow(r.id) && e.stato !== "completed" && !L.numeroDi(e));
         if (incerta) return el("span", { class: "nota" }, `${nomeDi(r)} è già al lavoro`);
-        return el("button", { type: "button", onclick: () => apriAvvio(r, v) }, ritrattoDi(r), `Avvia ${nomeDi(r)}`);
+        return el("button", { type: "button", "data-fuoco": `avvia-${v.numero}-${r.id}`, onclick: () => apriAvvio(r, v) }, ritrattoDi(r), `Avvia ${nomeDi(r)}`);
       })));
   }
 
   function rigaLavoro(v) {
     const r = L.RUOLI.find((x) => x.id === v.tappa.dove);
-    return el("li", {}, ritrattoDi(r), el("div", {}, titolo(v), el("p", {}, `${nomeDi(r)}: ${v.tappa.testo.toLowerCase()}, ${quando(v.aggiornata)}.`)));
+    const testo = v.tappa.testo[0].toLowerCase() + v.tappa.testo.slice(1);
+    return el("li", {}, ritrattoDi(r), el("div", {}, titolo(v), el("p", {}, `${nomeDi(r)}: ${testo}, ${quando(v.tappa.da || v.aggiornata)}.`)));
   }
 
   function rigaEsecuzione(r, e) {
@@ -213,8 +246,23 @@
   /* Avvisi */
   function avvisa(testo, link) {
     avvisi++;
+    delete $("avviso").dataset.conferma;
     $("avviso-testo").replaceChildren(testo, ...(link ? [" ", el("a", { href: link.url, target: link.fuori && "_blank", rel: "noopener" }, link.testo)] : []));
     $("avviso").hidden = false;
+  }
+
+  /* L'esito di un commento o di un merge resta in vista: gli avvisi di lettura non lo coprono. */
+  function conferma(testo) {
+    avvisa(testo);
+    $("avviso").dataset.conferma = "";
+  }
+  const confermaInVista = () => !$("avviso").hidden && "conferma" in $("avviso").dataset;
+
+  function unisciRecenti() {
+    for (const [id, { commento, fino }] of recenti) {
+      if (Date.now() > fino) recenti.delete(id);
+      else if (!dati.commenti?.some((c) => c.id === id)) dati.commenti = [...(dati.commenti || []), commento];
+    }
   }
 
   async function aggiorna() {
@@ -230,7 +278,15 @@
         else dati.voci.unshift(voce);
       }
       applicaRisolte();
+      const senzaPassaggi = dati.commenti === null;
+      unisciRecenti();
       disegna();
+      // Una volta per guasto, non a ogni aggiornamento.
+      if (!senzaPassaggi) guastoDetto = false;
+      else if (!guastoDetto && avvisi === prima && !confermaInVista()) {
+        guastoDetto = true;
+        avvisa("Lo stato di Claude Code non è disponibile.");
+      }
       const ora = new Date().toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
       $("stato-dati").textContent = esempio ? "Dati di esempio: le modifiche non arrivano al repository" : `${fonte.repo}, aggiornato alle ${ora}`;
       if (!esempio && !dati.installati.length && $("avviso").hidden) {
@@ -238,7 +294,7 @@
       }
     } catch (e) {
       // Un errore di lettura non copre una conferma arrivata nel frattempo.
-      if (avvisi === prima) avvisa(e.message);
+      if (avvisi === prima && !confermaInVista()) avvisa(e.message);
       if (!dati) $("stato-dati").textContent = "Dati non disponibili";
     } finally {
       inCorso = false;
@@ -387,7 +443,7 @@
       });
     }));
     $("da-altri").hidden = !$("da-avatar").children.length;
-    $("da-ultima").replaceChildren(s.testo, s.ultima ? `, ${quando(s.ultima.data)}. ` : ".",
+    $("da-ultima").replaceChildren(s.claude ? testoStato(r, s) : s.testo, s.ultima ? `, ${quando(s.ultima.data)}. ` : ".",
       s.ultima?.url ? el("a", { href: s.ultima.url, target: "_blank", rel: "noopener" }, "Apri l'esecuzione") : "");
     $("da-nota").textContent = !modificabile
       ? "Il profilo non è ancora sul ramo main. Potrai modificarlo dopo il merge degli agenti."
@@ -535,6 +591,168 @@
     await aggiorna();
   });
 
+  /* Lettura e decisioni su una voce */
+  const dataDi = (iso) => new Date(iso).toLocaleString("it", { dateStyle: "medium", timeStyle: "short" });
+  const STATI_FILE = { added: "nuovo", modified: "modificato", removed: "eliminato", renamed: "rinominato" };
+  const ESITI = { ok: "riuscito", "in corso": "in corso", errore: "non riuscito" };
+  const avvisoFinto = esempio ? " Non ho scritto nulla su GitHub." : "";
+  const parte = (nome, ...figli) => el("section", { class: "parte" }, el("h3", {}, nome), ...figli);
+  const manca = (nome) => el("p", { class: "nota" }, `Manca: ${nome}.`);
+  const testoDi = (nome, c, testo = c && L.senzaFirma(c.testo)) => parte(nome, ...(testo?.trim()
+    ? [el("p", { class: "nota" }, `${c.autore}, ${dataDi(c.creato)}`), el("pre", { class: "testo" }, testo)]
+    : [manca(nome.toLowerCase())]));
+  const consegneDi = ({ voce, commenti }) => L.consegne(commenti, [voce.numero, ...voce.chiude]);
+  // Il testo conta quanto l'id: un commento può essere modificato sul posto.
+  const improntaApprovabile = (letto) => {
+    const c = consegneDi(letto);
+    return JSON.stringify([c.Requisiti, c.Architettura].map((x) => x && [x.id, x.testo]));
+  };
+  const motivi = ({ voce, controlli, completo }) => L.motiviMerge(voce, controlli, completo);
+
+  function contenutoVoce(letto) {
+    const { voce, file, controlli } = letto;
+    const trovate = consegneDi(letto);
+    const nomi = voce.pr ? ["Validazione", "Revisione", "Rilascio"] : ["Requisiti", "Architettura"];
+    // La firma si toglie solo dalle consegne: la descrizione si mostra com'è.
+    const parti = [testoDi("Descrizione", voce, voce.testo), ...nomi.map((nome) => testoDi(nome, trovate[nome]))];
+    if (!voce.pr) return parti;
+    const perche = motivi(letto);
+    return [...parti,
+      parte("File cambiati", file.length
+        ? el("ul", {}, ...file.map((f) => el("li", {}, `${f.nome}: ${STATI_FILE[f.stato] || f.stato}, +${f.piu} −${f.meno}`)))
+        : manca("file cambiati")),
+      parte("Controlli", controlli.length
+        ? el("ul", {}, ...controlli.map((c) => el("li", { class: c.esito === "errore" && "errore" },
+          c.url ? el("a", { href: c.url, target: "_blank", rel: "noopener" }, c.nome) : c.nome, `: ${ESITI[c.esito]}`)))
+        : manca("controlli")),
+      parte("Merge", ...(perche.length
+        ? [el("p", {}, "Non si può unire da qui:"), el("ul", {}, ...perche.map((m) => el("li", {}, m)))]
+        : [el("p", {}, "Si può unire.")]))];
+  }
+
+  /* I pulsanti dipendono da ciò che si è letto davvero: nel dubbio non si offrono. */
+  function abilita() {
+    const letto = vista?.letto;
+    const aperta = letto?.voce.stato === "open" && letto.completo;
+    const trovate = letto && consegneDi(letto);
+    $("dq-approva").hidden = !(aperta && !letto.voce.pr && (trovate.Requisiti || trovate.Architettura));
+    $("dq-unisci").hidden = !(aperta && letto.voce.pr);
+    $("dq-unisci").disabled = inviando || !letto || !!motivi(letto).length;
+    $("dq-approva").disabled = $("dq-modifiche").disabled = inviando;
+    $("dq-testo").readOnly = inviando;
+  }
+
+  async function apriVoce(v) {
+    const mia = vista = { v, letto: null };
+    const intestazione = (t) => `${v.pr ? "PR" : "Issue"} ${v.numero}: ${t}`;
+    $("dq-titolo").textContent = intestazione(v.titolo);
+    $("dq-github").href = v.url || `https://github.com/${fonte.repo}`;
+    $("dq-stato").textContent = "Carico…";
+    $("dq-contenuto").replaceChildren();
+    $("dq-testo").value = bozzeVoce[v.numero] || "";
+    $("dq-errore").textContent = "";
+    abilita();
+    $("d-voce").showModal();
+    $("d-voce").scrollTop = 0;
+    try {
+      const letto = await fonte.leggiVoce(v);
+      // La finestra può essere cambiata mentre si leggeva.
+      if (vista !== mia) return;
+      mia.letto = letto;
+      $("dq-titolo").textContent = intestazione(letto.voce.titolo);
+      $("dq-contenuto").replaceChildren(...contenutoVoce(letto));
+      $("dq-stato").textContent = letto.voce.stato !== "open" ? "Questa voce è stata chiusa altrove: premi «Aggiorna»."
+        : letto.completo ? "" : "Non sono riuscito a leggere tutto: da qui non puoi approvare né unire. Continua su GitHub.";
+      abilita();
+    } catch (e) {
+      if (vista === mia) $("dq-stato").textContent = `Non riesco a leggere il testo. ${e.message}`;
+    }
+  }
+
+  const ancoraAperta = (mia) => vista === mia && $("d-voce").open;
+
+  /* Approvazione e richiesta di modifiche sono commenti: la squadra li legge sulla issue. */
+  async function decidi(modifiche) {
+    if (inviando) return;
+    const mia = vista;
+    const { numero } = mia.v;
+    const testo = $("dq-testo").value;
+    const errore = modifiche ? L.controllaModifiche(testo) : "";
+    $("dq-errore").textContent = errore;
+    if (errore) { $("dq-testo").focus(); return; }
+    inviando = true;
+    abilita();
+    try {
+      const corpo = modifiche ? L.commentoModifiche(testo) : L.commentoApprovazione(consegneDi(mia.letto));
+      if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho scritto il commento: GitHub non è collegato.");
+      // Prima di approvare si rilegge tutto: si approva solo ciò che si è visto.
+      const ora = modifiche ? null : await fonte.leggiVoce(mia.v);
+      if ((ora ? ora.voce.stato : await fonte.statoVoce(numero)) !== "open") throw new Error("Questa voce è stata chiusa altrove: non ho scritto nulla. Premi «Aggiorna».");
+      if (ora && !ora.completo) throw new Error("Non sono riuscito a rileggere tutto: non ho approvato. Continua su GitHub.");
+      if (ora && improntaApprovabile(ora) !== improntaApprovabile(mia.letto)) throw new Error("Requisiti o architettura sono cambiati: non ho approvato. Chiudi e riapri la voce per rileggerli.");
+      const commento = await fonte.commenta(numero, corpo);
+      // Si toglie solo la bozza inviata: un testo diverso resta.
+      if (modifiche && bozzeVoce[numero] === testo) delete bozzeVoce[numero];
+      recenti.set(commento.id, { commento, fino: Date.now() + 120000 });
+      unisciRecenti();
+      disegna();
+      // Vale anche per la stessa voce riaperta durante l'invio: si vede la conferma e non si scrive due volte.
+      if ($("d-voce").open && vista.v.numero === numero) $("d-voce").close();
+      const issue = (mia.v.pr && (mia.letto?.voce.chiude || mia.v.chiude)[0]) || numero;
+      conferma(`Commento pubblicato. Il lavoro non è ripartito: scrivi /squadra ${issue} in Claude Code.${avvisoFinto}`);
+    } catch (e) {
+      if (ancoraAperta(mia)) $("dq-errore").textContent = e.message;
+      else avvisa(e.message);
+    } finally {
+      inviando = false;
+      abilita();
+    }
+  }
+
+  $("dq-testo").addEventListener("input", () => { bozzeVoce[vista.v.numero] = $("dq-testo").value; $("dq-errore").textContent = ""; });
+  $("dq-modifiche").addEventListener("click", () => decidi(true));
+  $("dq-approva").addEventListener("click", () => decidi(false));
+
+  let daUnire = null;
+  $("dq-unisci").addEventListener("click", () => {
+    if (inviando) return;
+    const { numero, titolo: nome, sha } = vista.letto.voce;
+    daUnire = { mia: vista, numero, sha };
+    $("dm-domanda").textContent = `Unire la PR ${numero} «${nome}»?`;
+    $("dm-errore").textContent = "";
+    $("d-merge").showModal();
+  });
+
+  invio("f-merge", "dm-si", "dm-errore", async () => {
+    const { mia, numero, sha } = daUnire;
+    if (inviando) throw new Error("C'è già un invio in corso.");
+    inviando = true;
+    abilita();
+    try {
+      if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho unito la pull request: GitHub non è collegato.");
+      // Si rilegge tutto: fra la lettura e la conferma può essere cambiato qualcosa.
+      let ora;
+      try { ora = await fonte.leggiVoce(mia.v); } catch (e) { throw new Error(`Non ho unito nulla. ${e.message}`); }
+      // Chi chiude la conferma prima che il merge parta ha cambiato idea.
+      if (!$("d-merge").open) throw new Error(`Merge annullato: non ho unito la PR ${numero}.`);
+      if (ora.voce.sha !== sha || motivi(ora).length) throw new Error("La pull request è cambiata o non si può più unire: chiudi e riaprila.");
+      await fonte.unisci(numero, sha, ora.file.some((f) => [f.nome, f.prima].some((n) => n.startsWith(".github/workflows/"))));
+      risolte.set(numero, { chiusa: true, fino: Date.now() + 120000 });
+      applicaRisolte();
+      disegna();
+      if (ancoraAperta(mia)) $("d-voce").close();
+      conferma(`PR ${numero} unita: va in produzione.${avvisoFinto}`);
+      aggiorna();
+    } catch (e) {
+      // Chiusa la conferma, l'esito si vede anche nella finestra rimasta aperta, che copre l'avviso.
+      if (!$("d-merge").open && ancoraAperta(mia)) $("dq-errore").textContent = e.message;
+      throw e;
+    } finally {
+      inviando = false;
+      abilita();
+    }
+  });
+
   /* Collegamento */
   function chiediCollegamento() {
     $("dc-token").value = "";
@@ -554,10 +772,19 @@
     else if (await chiediCollegamento()) aggiorna();
   });
 
+  // Con una finestra aperta non si ridisegna: lo si fa quando si chiude.
+  for (const d of document.querySelectorAll("dialog")) d.addEventListener("close", () => { if (dati) disegna(); });
+  $("d-voce").addEventListener("close", () => {
+    // Il pulsante della voce può essere stato ridisegnato, o non esserci più.
+    (document.querySelector(`[data-fuoco="voce-${vista.v.numero}"]`) || $("t-tocca")).focus({ preventScroll: true });
+  });
+  // I passaggi scadono anche se non arriva nulla di nuovo.
+  setInterval(() => { if (dati && !document.hidden && !document.querySelector("dialog[open]")) disegna(); }, 60000);
+
   $("avviso-chiudi").addEventListener("click", () => { $("avviso").hidden = true; });
   for (const b of document.querySelectorAll("[data-chiudi]")) b.addEventListener("click", () => b.closest("dialog").close());
   // Chi aggiorna a mano vuole vedere GitHub com'è ora, anche una proposta appena riaperta.
-  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); aggiorna(); });
+  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); guastoDetto = false; aggiorna(); });
   if (esempio) {
     $("collega").hidden = true;
   } else {
