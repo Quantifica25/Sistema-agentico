@@ -45,7 +45,10 @@
     if (r.status === 401) throw new ErroreGitHub("Il token non è valido o è scaduto. Collega di nuovo GitHub.", 401);
     if (r.status === 429 || (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0")) {
       const ora = new Date(Number(r.headers.get("x-ratelimit-reset")) * 1000).toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
-      throw new ErroreGitHub(chiave ? `Troppe richieste a GitHub. Riprova dopo le ${ora}.` : `GitHub limita le letture senza accesso. Collega GitHub, oppure riprova dopo le ${ora}.`, 429);
+      const limite = new ErroreGitHub(chiave ? `Troppe richieste a GitHub. Riprova dopo le ${ora}.` : `GitHub limita le letture senza accesso. Collega GitHub, oppure riprova dopo le ${ora}.`, 429);
+      const attesa = Number(r.headers.get("retry-after"));
+      limite.fino = attesa ? Date.now() + attesa * 1000 : Number(r.headers.get("x-ratelimit-reset")) * 1000;
+      throw limite;
     }
     if (r.status === 403 || (r.status === 404 && metodo !== "GET")) throw new ErroreGitHub("Il token non ha i permessi necessari su questo repository.", r.status, dettaglio);
     throw new ErroreGitHub(`GitHub ha rifiutato la richiesta (${r.status}). ${dettaglio}`.trim(), r.status);

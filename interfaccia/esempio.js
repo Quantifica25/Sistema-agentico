@@ -43,7 +43,7 @@
     ],
     commenti: [
       commento(12, 60, '<img src="x" alt=""> **Bussola** · Product Manager\n\n## Requisiti\n\n**Obiettivo:** scaricare l\'elenco clienti in CSV.\n\n- CA1. Il file ha una riga per cliente, con nome, email e città.\n- CA2. Le lettere accentate restano leggibili in un foglio di calcolo.'),
-      commento(12, 20, "## Architettura\n\nIl CSV si compone nel browser, senza librerie.\n\n- T1. Funzione che scrive le righe, con i test.\n- T2. Pulsante «Esporta» sopra l'elenco."),
+      commento(12, 20, "## Architettura\n\nIl CSV si compone nel browser, **senza librerie**: vedi `esporta.js`.\n\n### Task\n\n- T1. Funzione che scrive le righe, con i test:\n  - separatore `;`\n  - virgolette raddoppiate\n- T2. Pulsante «Esporta» sopra l'elenco.\n\n```js\nconst riga = (campi) => campi.map((c) => `\"${c.replaceAll('\"', '\"\"')}\"`).join(\";\");\n```\n\n| Colonna | Contenuto | Obbligatoria |\n|---|---|---|\n| Nome | Ragione sociale o nome e cognome | sì |\n| Email | Indirizzo principale | no |"),
       commento(15, 170, "## Validazione\n\nProvati 8 casi di arrotondamento: tutti corretti."),
       commento(15, 160, "## Revisione\n\nNessun problema di sicurezza. Da approvare."),
       commento(15, 150, "## Rilascio\n\nSi può rilasciare. Per tornare indietro basta annullare il commit."),

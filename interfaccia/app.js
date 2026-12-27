@@ -24,6 +24,13 @@
   let inCorso = false;
   let avvisi = 0;
   let guastoDetto = false;
+  // Voci «Tocca a te» già viste da questa scheda, e richieste o salvataggi ancora senza numero.
+  let noti = null;
+  let scritture = 0;
+  // Una lettura chiesta mentre un'altra è in corso, e fino a quando il timer deve aspettare.
+  let rilettura = null;
+  let sospesoFino = 0;
+  let accessoScaduto = false;
   // Issue appena create: GitHub può impiegare un po' a metterle nell'elenco.
   const create = new Map();
   // Proposte con una scrittura in corso, e appena risolte: una lettura vecchia non deve riportarle.
@@ -124,12 +131,26 @@
       : el("span", { class: "titolo" }, testo, numeroVoce(v));
   }
 
+  const finestraAperta = () => !!document.querySelector("dialog[open]");
+
+  function calcolaVoci() {
+    const adesso = Date.now();
+    passaggi = L.leggiPassaggi(dati.commenti || [], adesso);
+    return dati.voci.map((v) => ({ ...v, tappa: L.tappa(v, dati.esecuzioni, dati.voci, passaggi, adesso) }));
+  }
+
+  /* Il numero in «Tocca a te» e nel titolo della scheda cambia anche con una finestra aperta. */
+  function mostraConteggio(voci) {
+    const n = voci.filter((v) => v.tappa.tocca === "persona").length;
+    $("t-tocca").textContent = n ? `Tocca a te: ${n}` : "Tocca a te";
+    $("t-tocca").classList.toggle("serve", !!n);
+    document.title = n ? `(${n}) Sistema agentico` : "Sistema agentico";
+  }
+
   function disegna() {
     // La pagina si ridisegna anche da sola: il focus deve restare dov'era.
     const fuoco = document.activeElement?.dataset?.fuoco;
-    const adesso = Date.now();
-    passaggi = L.leggiPassaggi(dati.commenti || [], adesso);
-    const voci = dati.voci.map((v) => ({ ...v, tappa: L.tappa(v, dati.esecuzioni, dati.voci, passaggi, adesso) }));
+    const voci = calcolaVoci();
     const linea = L.RUOLI.filter((r) => r.id !== "project-manager").flatMap((r) => {
       const nodi = [el("li", {}, schedaAgente(r))];
       const varco = DOPO[r.id];
@@ -149,8 +170,7 @@
     const mie = voci.filter((v) => v.tappa.tocca === "persona");
     const ferme = voci.filter((v) => v.tappa.tocca === "nessuno");
     const loro = voci.filter((v) => v.tappa.tocca === "agente");
-    $("t-tocca").textContent = mie.length ? `Tocca a te: ${mie.length}` : "Tocca a te";
-    $("t-tocca").classList.toggle("serve", !!mie.length);
+    mostraConteggio(voci);
     $("decisioni").replaceChildren(...(mie.length + ferme.length ? [...mie, ...ferme].map(rigaDecisione) : [el("li", { class: "vuoto" }, "Nessuna decisione in sospeso.")]));
     // Un'esecuzione senza numero non si può abbinare a una issue: si mostra da sola.
     const sole = dati.esecuzioni.filter((e) => e.stato !== "completed" && !voci.some((v) => v.numero === L.numeroDi(e)))
@@ -184,6 +204,7 @@
       if (!fonte.collegato() && !(await chiediCollegamento())) {
         throw new Error(`Non ho ${azione === "accetta" ? "accettato" : "scartato"} la proposta: GitHub non è collegato.`);
       }
+      await taci([n]);
       const esito = await fonte[`${azione}Proposta`](n);
       const chiusa = esito === "gia-chiusa" || (azione === "scarta" && esito === "fatta");
       risolte.set(n, { chiusa, fino: Date.now() + 120000 });
@@ -265,12 +286,146 @@
     }
   }
 
-  async function aggiorna() {
-    if (inCorso) return;
+  /* Notifiche del browser. Nessun loro errore deve fermare la pagina. */
+  const SENZA_SUPPORTO = "Questo browser non supporta gli avvisi.";
+  const BLOCCATI = "Avvisi bloccati: consentili nelle impostazioni del browser.";
+  const NON_INVIA = "Questo browser non riesce a inviare avvisi dalla pagina.";
+
+  /* Se localStorage è bloccato il valore resta in memoria. I dati di esempio non toccano quelli veri. */
+  function ricordo(chiave) {
+    let copia = null;
+    let soloMemoria = esempio;
+    return {
+      leggi() {
+        if (!soloMemoria) try { return localStorage.getItem(chiave); } catch { /* resta la copia */ }
+        return copia;
+      },
+      scrivi(v) {
+        copia = v;
+        if (esempio) return;
+        try {
+          if (v === null) localStorage.removeItem(chiave);
+          else localStorage.setItem(chiave, v);
+          soloMemoria = false;
+        } catch {
+          soloMemoria = true;
+        }
+      },
+    };
+  }
+  const preferenza = ricordo("sistema-agentico:avvisi");
+  const avvisati = ricordo("sistema-agentico:avvisati");
+  let motivo = "";
+
+  const attive = () => !!preferenza.leggi() && window.Notification?.permission === "granted" && fonte.collegato();
+
+  function mostraNotifiche() {
+    const permesso = window.Notification?.permission;
+    // Il permesso può essere tolto dal browser in qualsiasi momento.
+    if (preferenza.leggi() && permesso !== "granted") {
+      preferenza.scrivi(null);
+      motivo = permesso === "denied" ? BLOCCATI : window.Notification ? "Il permesso per gli avvisi è stato tolto." : SENZA_SUPPORTO;
+    }
+    if (motivo === BLOCCATI && permesso === "granted") motivo = "";
+    const si = attive();
+    const pulsante = $("notifiche-comando");
+    pulsante.textContent = si ? "Disattiva avvisi" : "Attiva avvisi";
+    pulsante.disabled = !fonte.collegato();
+    const stato = !fonte.collegato() ? "Collega GitHub per ricevere avvisi."
+      : accessoScaduto ? "Letture ferme: ricollega GitHub."
+        : si ? "Avvisi attivi."
+        : motivo || (!window.Notification ? SENZA_SUPPORTO : permesso === "denied" ? BLOCCATI : "Avvisi spenti.");
+    // Riscrivere lo stesso testo lo farebbe rileggere a ogni minuto.
+    if ($("notifiche-stato").textContent !== stato) $("notifiche-stato").textContent = stato;
+  }
+
+  function spegni(perche) {
+    preferenza.scrivi(null);
+    motivo = perche;
+    mostraNotifiche();
+  }
+
+  function manda(titolo, opzioni) {
+    try {
+      const n = new Notification(titolo, opzioni);
+      n.onclick = () => { window.focus(); n.close(); };
+      n.onerror = () => spegni(NON_INVIA);
+    } catch {
+      spegni(NON_INVIA);
+    }
+  }
+
+  $("notifiche-comando").addEventListener("click", async () => {
+    if (attive()) return spegni("");
+    if (!window.Notification) return spegni(SENZA_SUPPORTO);
+    let permesso = Notification.permission;
+    try {
+      // I browser più vecchi non restituiscono una promessa: si rilegge il permesso.
+      if (permesso !== "granted") permesso = (await Notification.requestPermission()) || Notification.permission;
+    } catch {
+      return spegni(NON_INVIA);
+    }
+    if (permesso !== "granted") return spegni(permesso === "denied" ? BLOCCATI : "Non hai dato il permesso: avvisi spenti.");
+    motivo = "";
+    preferenza.scrivi("1");
+    mostraNotifiche();
+    manda("Avvisi attivati", { body: "Ti avviso quando una voce passa a te.", tag: "sistema-agentico:conferma" });
+  });
+  window.addEventListener("focus", mostraNotifiche);
+
+  /* Il registro è condiviso fra le schede: si legge e si scrive una alla volta. */
+  async function conRegistro(azione) {
+    let fatto = false;
+    const esegui = () => {
+      fatto = true;
+      let registro = {};
+      try { registro = JSON.parse(avvisati.leggi()) || {}; } catch { /* si riparte */ }
+      const nuovo = azione(registro);
+      if (nuovo) avvisati.scrivi(JSON.stringify(nuovo));
+    };
+    try {
+      if (navigator.locks) await navigator.locks.request("sistema-agentico:avvisati", esegui);
+      else esegui();
+    } catch {
+      try { if (!fatto) esegui(); } catch { /* gli avvisi non fermano la pagina */ }
+    }
+  }
+
+  /* Prima di ogni scrittura da questa pagina: la voce che passa a te per effetto tuo non avvisa. */
+  const taci = (numeri) => conRegistro((registro) => {
+    for (const n of numeri) registro[n] = Date.now() + L.SILENZIO;
+    return registro;
+  });
+
+  const nomeVoce = (v) => `${v.pr ? "PR" : "Issue"} ${v.numero}`;
+
+  const controllaNovita = (voci, certo, inizio) => conRegistro((registro) => {
+    // Una scheda che non può notificare ripulisce soltanto: segnare voci come avvisate zittirebbe le altre.
+    const posso = attive();
+    const esito = L.daAvvisare({ noti: posso ? noti : null, registro, voci, certo, inizio, adesso: Date.now() });
+    if (certo) noti = esito.noti;
+    const { nuove } = esito;
+    if (nuove.length && (document.visibilityState !== "visible" || !document.hasFocus() || finestraAperta())) {
+      const righe = nuove.slice(0, 5).map((v) => `${nomeVoce(v)}: ${v.titolo}`);
+      if (nuove.length > 5) righe.push("e altre…");
+      manda(nuove.length > 1 ? `Tocca a te: ${nuove.length} voci` : `Tocca a te: ${nomeVoce(nuove[0])}`,
+        { body: nuove.length > 1 ? righe.join("\n") : nuove[0].titolo, tag: nuove.map((v) => v.numero).sort((a, b) => a - b).join(",") });
+    }
+    return esito.registro;
+  });
+
+  /* `auto` è la lettura del timer: se la pagina non è in vista non tocca ciò che si sta leggendo. */
+  async function aggiorna({ auto = false, prima = avvisi } = {}) {
+    if (inCorso) {
+      // La lettura in corso può essere partita prima di una scrittura. Il timer invece ripassa da sé.
+      if (!auto) rilettura = { prima };
+      return;
+    }
     inCorso = true;
-    $("aggiorna").disabled = true;
+    const inVista = () => !auto || (!document.hidden && !finestraAperta());
+    if (inVista()) $("aggiorna").disabled = true;
     if (!dati) $("stato-dati").textContent = "Leggo il repository…";
-    const prima = avvisi;
+    const inizio = Date.now();
     try {
       dati = await fonte.carica();
       for (const [numero, { voce, fino }] of create) {
@@ -278,32 +433,51 @@
         else dati.voci.unshift(voce);
       }
       applicaRisolte();
+      accessoScaduto = false;
       const senzaPassaggi = dati.commenti === null;
       unisciRecenti();
-      disegna();
+      const voci = calcolaVoci();
+      // Con una finestra aperta basta il conteggio: il resto si ridisegna alla chiusura.
+      if (finestraAperta()) mostraConteggio(voci);
+      else disegna();
+      mostraNotifiche();
+      controllaNovita(voci, !senzaPassaggi && !scritture, inizio);
       // Una volta per guasto, non a ogni aggiornamento.
-      if (!senzaPassaggi) guastoDetto = false;
-      else if (!guastoDetto && avvisi === prima && !confermaInVista()) {
+      if (!senzaPassaggi) { if (inVista()) guastoDetto = false; }
+      else if (inVista() && !guastoDetto && avvisi === prima && !confermaInVista()) {
         guastoDetto = true;
         avvisa("Lo stato di Claude Code non è disponibile.");
       }
       const ora = new Date().toLocaleTimeString("it", { hour: "2-digit", minute: "2-digit" });
       $("stato-dati").textContent = esempio ? "Dati di esempio: le modifiche non arrivano al repository" : `${fonte.repo}, aggiornato alle ${ora}`;
-      if (!esempio && !dati.installati.length && $("avviso").hidden) {
+      if (inVista() && !esempio && !dati.installati.length && $("avviso").hidden) {
         avvisa("Gli agenti non sono ancora sul ramo main: compariranno qui dopo il merge della loro pull request.", { url: "?esempio", testo: "Guarda con dati di esempio" });
       }
     } catch (e) {
+      // Insistere non serve: con troppe richieste si aspetta, con il token scaduto ci si ferma.
+      if (e.codice === 401) {
+        sospesoFino = Infinity;
+        accessoScaduto = true;
+        mostraNotifiche();
+      } else if (e.codice === 429) sospesoFino = e.fino > Date.now() ? e.fino : Date.now() + 15 * 60000;
       // Un errore di lettura non copre una conferma arrivata nel frattempo.
-      if (avvisi === prima && !confermaInVista()) avvisa(e.message);
-      if (!dati) $("stato-dati").textContent = "Dati non disponibili";
+      if (!inVista()) $("stato-dati").textContent = e.message;
+      else {
+        if (avvisi === prima && !confermaInVista()) avvisa(e.message);
+        if (!dati) $("stato-dati").textContent = "Dati non disponibili";
+      }
     } finally {
       inCorso = false;
       $("aggiorna").disabled = false;
+      const inCoda = rilettura;
+      rilettura = null;
+      if (inCoda) aggiorna(inCoda);
     }
   }
 
   function disegnaCollegamento() {
     $("collega").textContent = fonte.collegato() ? "Scollega GitHub" : "Collega GitHub";
+    mostraNotifiche();
   }
 
   /* Le finestre condividono lo stesso invio: blocca il pulsante, mostra l'errore, chiude se riesce. */
@@ -342,9 +516,12 @@
     if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho creato la richiesta: GitHub non è collegato.");
     let voce;
     $("dr-campi").disabled = true;
+    scritture++;
     try {
       voce = await fonte.creaRichiesta(richiesta.titolo, L.corpoRichiesta(richiesta));
+      await taci([voce.numero]);
     } finally {
+      scritture--;
       $("dr-campi").disabled = false;
     }
     $("f-richiesta").reset();
@@ -358,6 +535,19 @@
     if (esempio) avvisa(`Richiesta di esempio creata: Issue ${voce.numero}. Non ho scritto nulla su GitHub.`);
     else avvisa("Richiesta creata.", { url: voce.url, testo: `Apri la issue ${voce.numero}`, fuori: true });
   });
+
+  /* Un salvataggio può aprire una pull request, che conta fra le voci tue ma l'hai aperta tu. */
+  async function salvataggio(azione) {
+    scritture++;
+    try {
+      const esito = await azione();
+      const numero = /\d+$/.exec(esito.pr || "");
+      if (numero) await taci([Number(numero[0])]);
+      return esito;
+    } finally {
+      scritture--;
+    }
+  }
 
   /* Nome, avatar e modello */
   let scelta = null;
@@ -420,7 +610,8 @@
     const s = statoDi(r);
     const modificabile = !!p;
     const avatar = p?.avatar || "";
-    scelta = { ruolo: r, avatar, immagine: "", faccina: F.daNome(avatar) || structuredClone(F.PARTENZA[r.id]) };
+    // `prima` è ciò che si è aperto: una lettura in sottofondo non deve far sovrascrivere un profilo cambiato altrove.
+    scelta = { ruolo: r, prima: p, avatar, immagine: "", faccina: F.daNome(avatar) || structuredClone(F.PARTENZA[r.id]) };
     mostraControlli();
     // La faccina del mestiere di questo agente è la prima; le altre restano in ordine.
     const sua = F.nomeFile(F.PARTENZA[r.id]);
@@ -487,17 +678,16 @@
   });
 
   invio("f-agente", "da-salva", "da-errore", async () => {
-    const { ruolo, avatar, immagine } = scelta;
+    const { ruolo, avatar, immagine, prima } = scelta;
     const nome = $("da-nome").value;
     const modello = $("da-modello").value;
     const errore = L.controllaNome(nome);
     if (errore) throw new Error(errore);
-    const prima = dati.profili[ruolo.id];
     // Un file già nel repository, come una faccina già salvata, non si ricarica.
     const daCaricare = dati.avatar.includes(avatar) ? "" : immagine;
     if (nome.trim() === prima.nome && avatar === prima.avatar && modello === prima.modello && !daCaricare) return;
     if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho salvato: GitHub non è collegato.");
-    const esito = await fonte.salvaProfilo(ruolo.id, { nome, avatar, modello, immagine: daCaricare });
+    const esito = await salvataggio(() => fonte.salvaProfilo(ruolo.id, { nome, avatar, modello, immagine: daCaricare }));
     if (esito.pr) avvisa("Il ramo main è protetto, quindi ho aperto una pull request. La modifica vale dopo il merge.", { url: esito.pr, testo: "Apri la pull request", fuori: true });
     else avvisa(`Profilo salvato: ${nome.trim()}, ${ruolo.ruolo}, usa ${L.MODELLI.find((m) => m.id === modello).nome}.`);
     await aggiorna();
@@ -559,7 +749,7 @@
     if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho salvato: GitHub non è collegato.");
     $("dp-testo").disabled = $("dp-ripristina").disabled = true;
     try {
-      const esito = await fonte.salvaPrompt(mio.r.id, testo, mio.sha);
+      const esito = await salvataggio(() => fonte.salvaPrompt(mio.r.id, testo, mio.sha));
       delete bozze[mio.r.id];
       $("da-esito").replaceChildren(...(esito.pr
         ? ["Ho aperto una pull request con il nuovo prompt. Vale dopo il merge. ", el("a", { href: esito.pr, target: "_blank", rel: "noopener" }, "Apri la pull request")]
@@ -586,6 +776,7 @@
   invio("f-avvia", "dv-si", "dv-errore", async () => {
     const { r, v } = avvio;
     if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho avviato l'agente: GitHub non è collegato.");
+    await taci([v.numero]);
     await fonte.avvia(r, v);
     avvisa(`${nomeDi(r)} è stato avviato su «${v.titolo}».`);
     await aggiorna();
@@ -598,8 +789,33 @@
   const avvisoFinto = esempio ? " Non ho scritto nulla su GitHub." : "";
   const parte = (nome, ...figli) => el("section", { class: "parte" }, el("h3", {}, nome), ...figli);
   const manca = (nome) => el("p", { class: "nota" }, `Manca: ${nome}.`);
+  /* Dai dati di `Testo` agli elementi: anche qui tutto entra come testo. */
+  const inRiga = (pezzi) => pezzi.map((p) => {
+    if (typeof p === "string") return p;
+    if (p.t === "b") return el("strong", {}, ...inRiga(p.figli));
+    if (p.t === "code") return el("code", {}, p.testo);
+    const link = el("a", { href: p.url, title: p.url, target: "_blank", rel: "noopener noreferrer" }, el("bdi", {}, ...inRiga(p.figli)));
+    return p.dominio ? el("span", {}, link, " (↗ ", el("bdi", {}, p.dominio), ")") : link;
+  });
+  // Un riquadro che scorre di lato si raggiunge anche da tastiera.
+  const riquadro = (tag, nome, contenuto) => el(tag, { class: "riquadro", tabindex: "0", role: "region", "aria-label": nome }, contenuto);
+  function blocco(b) {
+    if (b.t === "p") return el("p", {}, ...inRiga(b.figli));
+    if (b.t === "h") return el(`h${b.livello}`, {}, ...inRiga(b.figli));
+    if (b.t === "grezzo") return el("pre", { class: "grezzo" }, b.testo);
+    if (b.t === "pre") return el("div", {}, b.info && el("p", { class: "nota" }, b.info), riquadro("pre", "Codice", b.testo));
+    if (b.t === "tabella") {
+      const riga = (tag, celle) => el("tr", {}, ...celle.map((c) => el(tag, {}, ...inRiga(c))));
+      return riquadro("div", "Tabella", el("table", {},
+        el("thead", {}, riga("th", b.testa)), el("tbody", {}, ...b.righe.map((r) => riga("td", r)))));
+    }
+    // I numeri lunghi non stanno nel margine dell'elenco: vanno dentro la riga.
+    return el(b.t, { class: b.voci.some((v) => v.n >= 100) && "lunghi" }, ...b.voci.map((v) => el("li", { value: v.n },
+      ...v.figli.flatMap((f) => (typeof f === "object" && ["ul", "ol", "pre"].includes(f.t) ? [blocco(f)] : inRiga([f]))))));
+  }
+
   const testoDi = (nome, c, testo = c && L.senzaFirma(c.testo)) => parte(nome, ...(testo?.trim()
-    ? [el("p", { class: "nota" }, `${c.autore}, ${dataDi(c.creato)}`), el("pre", { class: "testo" }, testo)]
+    ? [el("p", { class: "nota" }, `${c.autore}, ${dataDi(c.creato)}`), el("div", { class: "testo" }, ...window.Testo.analizza(testo).map(blocco))]
     : [manca(nome.toLowerCase())]));
   const consegneDi = ({ voce, commenti }) => L.consegne(commenti, [voce.numero, ...voce.chiude]);
   // Il testo conta quanto l'id: un commento può essere modificato sul posto.
@@ -690,6 +906,7 @@
       if ((ora ? ora.voce.stato : await fonte.statoVoce(numero)) !== "open") throw new Error("Questa voce è stata chiusa altrove: non ho scritto nulla. Premi «Aggiorna».");
       if (ora && !ora.completo) throw new Error("Non sono riuscito a rileggere tutto: non ho approvato. Continua su GitHub.");
       if (ora && improntaApprovabile(ora) !== improntaApprovabile(mia.letto)) throw new Error("Requisiti o architettura sono cambiati: non ho approvato. Chiudi e riapri la voce per rileggerli.");
+      await taci([numero, ...(mia.letto?.voce.chiude || mia.v.chiude)]);
       const commento = await fonte.commenta(numero, corpo);
       // Si toglie solo la bozza inviata: un testo diverso resta.
       if (modifiche && bozzeVoce[numero] === testo) delete bozzeVoce[numero];
@@ -730,6 +947,7 @@
     abilita();
     try {
       if (!fonte.collegato() && !(await chiediCollegamento())) throw new Error("Non ho unito la pull request: GitHub non è collegato.");
+      await taci([numero, ...mia.letto.voce.chiude]);
       // Si rilegge tutto: fra la lettura e la conferma può essere cambiato qualcosa.
       let ora;
       try { ora = await fonte.leggiVoce(mia.v); } catch (e) { throw new Error(`Non ho unito nulla. ${e.message}`); }
@@ -764,6 +982,7 @@
     const token = $("dc-token").value.trim();
     if (!token) throw new Error("Incolla il token.");
     await fonte.collega(token, $("dc-ricorda").checked);
+    sospesoFino = 0;
     $("dc-token").value = "";
     disegnaCollegamento();
   });
@@ -779,20 +998,22 @@
     (document.querySelector(`[data-fuoco="voce-${vista.v.numero}"]`) || $("t-tocca")).focus({ preventScroll: true });
   });
   // I passaggi scadono anche se non arriva nulla di nuovo.
-  setInterval(() => { if (dati && !document.hidden && !document.querySelector("dialog[open]")) disegna(); }, 60000);
+  setInterval(() => { if (dati && !document.hidden && !finestraAperta()) disegna(); }, 60000);
 
   $("avviso-chiudi").addEventListener("click", () => { $("avviso").hidden = true; });
   for (const b of document.querySelectorAll("[data-chiudi]")) b.addEventListener("click", () => b.closest("dialog").close());
   // Chi aggiorna a mano vuole vedere GitHub com'è ora, anche una proposta appena riaperta.
-  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); guastoDetto = false; aggiorna(); });
+  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); guastoDetto = false; sospesoFino = 0; aggiorna(); });
   if (esempio) {
     $("collega").hidden = true;
+    mostraNotifiche();
   } else {
     $("dc-crea").href = fonte.urlToken;
     $("dc-repo").textContent = fonte.repo;
     disegnaCollegamento();
     // Senza accesso GitHub consente 60 letture l'ora: in quel caso si aggiorna solo a mano.
-    setInterval(() => { if (fonte.collegato() && !document.hidden && !document.querySelector("dialog[open]")) aggiorna(); }, 60000);
+    // Continua a scheda nascosta o con una finestra aperta: servono il titolo e gli avvisi.
+    setInterval(() => { if (fonte.collegato() && Date.now() >= sospesoFino) aggiorna({ auto: true }); }, 60000);
   }
   aggiorna();
 })();
