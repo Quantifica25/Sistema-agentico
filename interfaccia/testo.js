@@ -31,11 +31,35 @@
     return m && (m[2] === undefined || String(Number(m[2])) === m[2]) ? m : null;
   }
 
+  /* Le sequenze di backtick si cercano una volta sola: il tempo resta lineare.
+     Le richieste vanno fatte in ordine di posizione. */
+  function chiusure(s) {
+    const sequenze = new Map();
+    for (const m of s.matchAll(/`+/g)) {
+      if (!sequenze.has(m[0].length)) sequenze.set(m[0].length, { posti: [], i: 0 });
+      sequenze.get(m[0].length).posti.push(m.index);
+    }
+    return (lunghezza, da) => {
+      const gruppo = sequenze.get(lunghezza);
+      while (gruppo?.posti[gruppo.i] <= da) gruppo.i++;
+      return gruppo?.posti[gruppo.i];
+    };
+  }
+
   function celle(riga) {
     let t = riga.trim();
     if (t.startsWith("|")) t = t.slice(1);
     if (t.endsWith("|") && !t.endsWith("\\|")) t = t.slice(0, -1);
-    return t.split(/(?<!\\)\|/).map((c) => c.trim().replaceAll("\\|", "|"));
+    // Divide sui "|" senza "\" davanti, ma non su quelli dentro il codice in riga.
+    const chiusura = chiusure(t);
+    const speciale = /`+|(?<!\\)\|/g;
+    const tagli = [-1];
+    for (let m; (m = speciale.exec(t));) {
+      if (m[0] === "|") tagli.push(m.index);
+      else speciale.lastIndex = (chiusura(m[0].length, m.index) ?? m.index) + m[0].length;
+    }
+    tagli.push(t.length);
+    return tagli.slice(1).map((a, i) => t.slice(tagli[i] + 1, a).trim().replaceAll("\\|", "|"));
   }
 
   function inizioTabella(righe, i) {
@@ -75,7 +99,8 @@
     const meta = s[a] === ")" && indirizzo(url);
     if (!meta) return null;
     const etichetta = s.slice(aperta, chiusa.index);
-    const figli = etichetta.trim() ? inRiga(etichetta, false) : [url];
+    // Un'etichetta di soli spazi o caratteri invisibili darebbe un collegamento che non si vede.
+    const figli = /[^\s\p{Cf}]/u.test(etichetta) ? inRiga(etichetta, false) : [url];
     return { nodo: { t: "a", ...meta, figli: s[inizio] === "!" ? uniti(["Immagine: ", ...figli]) : figli }, fine: a + 1 };
   }
 
@@ -110,12 +135,7 @@
   };
 
   function inRiga(s, conCollegamenti = true) {
-    // Le sequenze di backtick si cercano una volta sola: il tempo resta lineare.
-    const sequenze = new Map();
-    for (const m of s.matchAll(/`+/g)) {
-      if (!sequenze.has(m[0].length)) sequenze.set(m[0].length, { posti: [], i: 0 });
-      sequenze.get(m[0].length).posti.push(m.index);
-    }
+    const chiusuraDi = chiusure(s);
     const speciale = conCollegamenti ? /`+|!?\[|https:\/\/|\*+/gi : /`+|\*+/g;
     const pezzi = [];
     let letto = 0;
@@ -127,9 +147,7 @@
       const i = m.index;
       const n = m[0].length;
       if (m[0][0] === "`") {
-        const gruppo = sequenze.get(n);
-        while (gruppo?.posti[gruppo.i] <= i) gruppo.i++;
-        const chiusura = gruppo?.posti[gruppo.i];
+        const chiusura = chiusuraDi(n, i);
         if (chiusura === undefined) continue;
         let testo = s.slice(i + n, chiusura);
         if (testo.startsWith(" ") && testo.endsWith(" ") && testo.trim()) testo = testo.slice(1, -1);
@@ -183,7 +201,7 @@
     const n = testa.length;
     let fine = i + 2;
     const corpo = [];
-    for (; fine < righe.length && righe[fine].includes("|") && !recinto(righe[fine]) && !TITOLO.test(righe[fine]); fine++) {
+    for (; fine < righe.length && righe[fine].includes("|") && !recinto(righe[fine]) && !TITOLO.test(righe[fine]) && !voce(righe[fine]); fine++) {
       const c = celle(righe[fine]);
       // Le celle in più si uniscono all'ultima, per non perdere testo.
       if (c.length > n) c.push(c.splice(n - 1).join(" | "));

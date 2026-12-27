@@ -110,3 +110,20 @@ test("CA6 65.536 caratteri ostili in meno di un secondo", () => {
     assert.ok(performance.now() - inizio < 1000, JSON.stringify(s.slice(0, 30)));
   }
 });
+
+test("un collegamento senza etichetta visibile mostra l'indirizzo", () => {
+  for (const vuota of ["", " ", "\u200b\u2060", "\u202e"]) {
+    assert.deepEqual(analizza(`[${vuota}](https://github.com/x)`)[0].figli[0].figli, ["https://github.com/x"]);
+  }
+});
+
+test("elenco, titolo o recinto subito dopo una tabella la chiudono", () => {
+  for (const [riga, tipo] of [["- a | b", "ul"], ["1. a | b", "ol"], ["## a | b", "h"], ["``` |", "pre"]]) {
+    assert.deepEqual(analizza(`|x|\n|-|\n|1|\n${riga}`).map((x) => x.t), ["tabella", tipo], riga);
+  }
+});
+
+test("il | dentro il codice in riga non divide la cella", () => {
+  assert.deepEqual(analizza("| a | b |\n|-|-|\n| `x | y` | ``|`` |\n| ` | z |")[0].righe,
+    [[[code("x | y")], [code("|")]], [["`"], ["z"]]]);
+});

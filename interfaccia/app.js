@@ -27,6 +27,9 @@
   // Voci «Tocca a te» già viste da questa scheda, e richieste o salvataggi ancora senza numero.
   let noti = null;
   let scritture = 0;
+  // Una lettura chiesta mentre un'altra è in corso, e fino a quando il timer deve aspettare.
+  let rilettura = null;
+  let sospesoFino = 0;
   // Issue appena create: GitHub può impiegare un po' a metterle nell'elenco.
   const create = new Map();
   // Proposte con una scrittura in corso, e appena risolte: una lettura vecchia non deve riportarle.
@@ -388,18 +391,17 @@
 
   /* Prima di ogni scrittura da questa pagina: la voce che passa a te per effetto tuo non avvisa. */
   const taci = (numeri) => conRegistro((registro) => {
-    for (const n of numeri) registro[n] = Date.now() + 120000;
+    for (const n of numeri) registro[n] = Date.now() + L.SILENZIO;
     return registro;
   });
 
   const nomeVoce = (v) => `${v.pr ? "PR" : "Issue"} ${v.numero}`;
 
   const controllaNovita = (voci, certo, inizio) => conRegistro((registro) => {
-    // Una scheda che non può notificare non scrive: lascerebbe zitte le altre.
+    // Una scheda che non può notificare ripulisce soltanto: segnare voci come avvisate zittirebbe le altre.
     const posso = attive();
-    const esito = L.daAvvisare({ noti, registro, voci, certo, inizio, adesso: Date.now() });
-    noti = esito.noti;
-    if (!posso) return null;
+    const esito = L.daAvvisare({ noti: posso ? noti : null, registro, voci, certo, inizio, adesso: Date.now() });
+    if (certo) noti = esito.noti;
     const { nuove } = esito;
     if (nuove.length && (document.visibilityState !== "visible" || !document.hasFocus() || finestraAperta())) {
       const righe = nuove.slice(0, 5).map((v) => `${nomeVoce(v)}: ${v.titolo}`);
@@ -411,13 +413,16 @@
   });
 
   /* `auto` è la lettura del timer: se la pagina non è in vista non tocca ciò che si sta leggendo. */
-  async function aggiorna({ auto = false } = {}) {
-    if (inCorso) return;
+  async function aggiorna({ auto = false, prima = avvisi } = {}) {
+    if (inCorso) {
+      // La lettura in corso può essere partita prima di una scrittura. Il timer invece ripassa da sé.
+      if (!auto) rilettura = { prima };
+      return;
+    }
     inCorso = true;
     const inVista = () => !auto || (!document.hidden && !finestraAperta());
     if (inVista()) $("aggiorna").disabled = true;
     if (!dati) $("stato-dati").textContent = "Leggo il repository…";
-    const prima = avvisi;
     const inizio = Date.now();
     try {
       dati = await fonte.carica();
@@ -446,6 +451,9 @@
         avvisa("Gli agenti non sono ancora sul ramo main: compariranno qui dopo il merge della loro pull request.", { url: "?esempio", testo: "Guarda con dati di esempio" });
       }
     } catch (e) {
+      // Insistere non serve: con troppe richieste si aspetta, con il token scaduto ci si ferma.
+      if (e.codice === 401) sospesoFino = Infinity;
+      else if (e.codice === 429) sospesoFino = e.fino > Date.now() ? e.fino : Date.now() + 15 * 60000;
       // Un errore di lettura non copre una conferma arrivata nel frattempo.
       if (!inVista()) $("stato-dati").textContent = e.message;
       else {
@@ -455,6 +463,9 @@
     } finally {
       inCorso = false;
       $("aggiorna").disabled = false;
+      const inCoda = rilettura;
+      rilettura = null;
+      if (inCoda) aggiorna(inCoda);
     }
   }
 
@@ -777,7 +788,7 @@
     if (typeof p === "string") return p;
     if (p.t === "b") return el("strong", {}, ...inRiga(p.figli));
     if (p.t === "code") return el("code", {}, p.testo);
-    const link = el("a", { href: p.url, target: "_blank", rel: "noopener noreferrer" }, el("bdi", {}, ...inRiga(p.figli)));
+    const link = el("a", { href: p.url, title: p.url, target: "_blank", rel: "noopener noreferrer" }, el("bdi", {}, ...inRiga(p.figli)));
     return p.dominio ? el("span", {}, link, " (↗ ", el("bdi", {}, p.dominio), ")") : link;
   });
   // Un riquadro che scorre di lato si raggiunge anche da tastiera.
@@ -792,7 +803,8 @@
       return riquadro("div", "Tabella", el("table", {},
         el("thead", {}, riga("th", b.testa)), el("tbody", {}, ...b.righe.map((r) => riga("td", r)))));
     }
-    return el(b.t, {}, ...b.voci.map((v) => el("li", { value: v.n },
+    // I numeri lunghi non stanno nel margine dell'elenco: vanno dentro la riga.
+    return el(b.t, { class: b.voci.some((v) => v.n >= 100) && "lunghi" }, ...b.voci.map((v) => el("li", { value: v.n },
       ...v.figli.flatMap((f) => (typeof f === "object" && ["ul", "ol", "pre"].includes(f.t) ? [blocco(f)] : inRiga([f]))))));
   }
 
@@ -964,6 +976,7 @@
     const token = $("dc-token").value.trim();
     if (!token) throw new Error("Incolla il token.");
     await fonte.collega(token, $("dc-ricorda").checked);
+    sospesoFino = 0;
     $("dc-token").value = "";
     disegnaCollegamento();
   });
@@ -984,7 +997,7 @@
   $("avviso-chiudi").addEventListener("click", () => { $("avviso").hidden = true; });
   for (const b of document.querySelectorAll("[data-chiudi]")) b.addEventListener("click", () => b.closest("dialog").close());
   // Chi aggiorna a mano vuole vedere GitHub com'è ora, anche una proposta appena riaperta.
-  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); guastoDetto = false; aggiorna(); });
+  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); guastoDetto = false; sospesoFino = 0; aggiorna(); });
   if (esempio) {
     $("collega").hidden = true;
     mostraNotifiche();
@@ -994,7 +1007,7 @@
     disegnaCollegamento();
     // Senza accesso GitHub consente 60 letture l'ora: in quel caso si aggiorna solo a mano.
     // Continua a scheda nascosta o con una finestra aperta: servono il titolo e gli avvisi.
-    setInterval(() => { if (fonte.collegato()) aggiorna({ auto: true }); }, 60000);
+    setInterval(() => { if (fonte.collegato() && Date.now() >= sospesoFino) aggiorna({ auto: true }); }, 60000);
   }
   aggiorna();
 })();

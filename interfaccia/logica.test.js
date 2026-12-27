@@ -320,3 +320,34 @@ test("CA14 ciò che un'altra scheda ha già avvisato non si ripete", () => {
 test("CA15 con dati incerti nulla cambia", () => {
   assert.deepEqual(avvisi({ noti: null, registro: { 1: 1 }, voci: [contata(2)], certo: false }), { noti: null, registro: { 1: 1 }, nuove: [] });
 });
+
+test("CA12 dopo Avvia e una scheda sospesa, il ritorno a te avvisa", () => {
+  const agli = avvisi({ noti: [5], registro: { 5: 120000 }, voci: [contata(5, "agente")], inizio: 60000, adesso: 61000 });
+  const torna = avvisi({ noti: agli.noti, registro: agli.registro, voci: [contata(5)], inizio: 3600000, adesso: 3601000 });
+  assert.deepEqual(numeriDi(torna), [5]);
+});
+
+test("CA20 nessun service worker, push, innerHTML o risorsa esterna negli script", () => {
+  const fs = require("node:fs");
+  for (const file of ["app.js", "testo.js", "logica.js", "index.html"]) {
+    const sorgente = fs.readFileSync(`${__dirname}/${file}`, "utf8");
+    assert.doesNotMatch(sorgente, /serviceWorker|PushManager|\.innerHTML|insertAdjacentHTML|<script[^>]+src="(https?:)?\/\//, file);
+  }
+});
+
+test("CA12 con gli avvisi spenti il registro si ripulisce, e il ritorno poi avvisa", () => {
+  const spenti = avvisi({ noti: null, registro: { 5: 500 }, voci: [contata(5, "agente")] });
+  assert.deepEqual(spenti.registro, {});
+  assert.deepEqual(numeriDi(avvisi({ noti: spenti.noti, registro: spenti.registro, voci: [contata(5)] })), [5]);
+});
+
+test("CA13 un'azione confermata dalla lettura successiva non avvisa, neppure dopo una lettura in ritardo", () => {
+  const ritardo = avvisi({ registro: { 7: 120000 }, voci: [], inizio: 1000 });
+  const conferma = avvisi({ registro: ritardo.registro, voci: [contata(7)], inizio: 60000, adesso: 61000 });
+  assert.deepEqual([numeriDi(conferma), conferma.registro], [[], { 7: 120000 }]);
+});
+
+test("CA14 la lettura vecchia di un'altra scheda non fa ripetere l'avviso", () => {
+  const vecchia = avvisi({ registro: { 2: 2000 }, voci: [], inizio: 1500, adesso: 2500 });
+  assert.deepEqual(numeriDi(avvisi({ noti: vecchia.noti, registro: vecchia.registro, voci: [contata(2)], inizio: 9000, adesso: 9500 })), []);
+});
