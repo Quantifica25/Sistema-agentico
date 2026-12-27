@@ -327,5 +327,19 @@
     return motivi;
   }
 
-  return { fidato, senzaFirma, titoloConsegna, consegne, leggiPassaggi, passaggioDi, statoConPassaggio, decisione, commentoApprovazione, commentoModifiche, controllaModifiche, controlli, motiviMerge, RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, controllaRichiesta, corpoRichiesta, sintesi, tappa, issueChiuse, numeroDi, statoAgente };
+  /* Quali voci appena passate alla persona meritano un avviso. `noti` sono quelle già viste da questa scheda,
+     `registro` quelle già avvisate (o zittite) da qualunque scheda, con l'ora in millisecondi. */
+  function daAvvisare({ noti, registro, voci, certo, inizio, adesso }) {
+    // Con dati incerti non si cambia nulla: si riprova alla prossima lettura.
+    if (!certo) return { noti, registro, nuove: [] };
+    const contate = voci.filter((v) => v.tappa.tocca === "persona");
+    const numeri = contate.map((v) => v.numero);
+    // Si dimentica solo ciò che non è più contato in una lettura partita dopo la registrazione.
+    const tenute = Object.fromEntries(Object.entries(registro).filter(([n, ora]) => numeri.includes(Number(n)) || !(inizio > ora)));
+    const nuove = noti === null ? [] : contate.filter((v) => !noti.includes(v.numero) && !(v.numero in tenute));
+    for (const v of nuove) tenute[v.numero] = adesso;
+    return { noti: numeri, registro: tenute, nuove };
+  }
+
+  return { daAvvisare, fidato, senzaFirma, titoloConsegna, consegne, leggiPassaggi, passaggioDi, statoConPassaggio, decisione, commentoApprovazione, commentoModifiche, controllaModifiche, controlli, motiviMerge, RUOLI, MODELLI, percorsoProfilo, percorsoPrompt, percorsoAvatar, percorsoWorkflow, controllaNome, avatarValido, leggiProfilo, scriviProfilo, pulisciPrompt, controllaPrompt, titoloPrompt, controllaRichiesta, corpoRichiesta, sintesi, tappa, issueChiuse, numeroDi, statoAgente };
 });
