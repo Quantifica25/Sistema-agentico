@@ -1,3 +1,3 @@
 Nome: Compasso
-Avatar: faccina-1-1305-ffc9a3-6d4aa8-15c2a6.png
+Avatar: faccina-2-86883-f6d3b3-6d4aa8-ffd23f.png
 Modello: sonnet

@@ -5,7 +5,7 @@ La cartella `interfaccia/` contiene una pagina statica, senza dipendenze né com
 - **Aprirla**: basta aprire `interfaccia/index.html` nel browser. Con `?esempio` in fondo all'indirizzo usa dati inventati.
 - **Modificare**: per salvare o avviare un agente serve un token GitHub limitato a questo repository. La pagina guida nella creazione. Il token resta nel browser.
 - **Proposte**: sono le issue con etichetta `proposta`. «Accetta» toglie l'etichetta, senza avviare il lavoro. «Scarta» chiude la issue come non pianificata.
-- **Faccine**: nella finestra dell'agente se ne sceglie una dalla galleria e, con «Personalizza», si cambiano tratti e colori, scritti nel nome del file (`faccina.js`). Restano il caricamento di un'immagine e la scelta di un avatar esistente.
+- **Faccine**: volti stilizzati con un segno del mestiere (cuffie, cartellina, casco, cappuccio, lente, toga, casco da astronauta). Nella finestra dell'agente se ne sceglie uno dalla galleria, dove il primo è quello del suo mestiere, e con «Personalizza» si cambiano mestiere, tratti e colori, scritti nel nome del file (`faccina.js`). Le faccine salvate con i nomi `faccina-1-` restano disegnate come prima. Restano il caricamento di un'immagine e la scelta di un avatar esistente.
 - **Profili**: nome, avatar e modello sono salvati in `.github/agenti/`. Se `main` è protetto, la pagina apre una pull request.
 - **Prompt**: ruolo e compiti sono in `.github/agenti/prompt/`. La pagina rifiuta i testi che l'agente non leggerebbe per intero e non sovrascrive un prompt cambiato nel frattempo.
 - **Test**: `node --test` nella cartella `interfaccia/`.
