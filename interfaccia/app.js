@@ -691,15 +691,13 @@
       if (ora && !ora.completo) throw new Error("Non sono riuscito a rileggere tutto: non ho approvato. Continua su GitHub.");
       if (ora && improntaApprovabile(ora) !== improntaApprovabile(mia.letto)) throw new Error("Requisiti o architettura sono cambiati: non ho approvato. Chiudi e riapri la voce per rileggerli.");
       const commento = await fonte.commenta(numero, corpo);
-      if (modifiche) {
-        delete bozzeVoce[numero];
-        // La finestra può essere stata chiusa e riaperta durante l'invio: il testo già mandato non deve restare.
-        if (vista.v.numero === numero && $("dq-testo").value === testo) $("dq-testo").value = "";
-      }
+      // Si toglie solo la bozza inviata: un testo diverso resta.
+      if (modifiche && bozzeVoce[numero] === testo) delete bozzeVoce[numero];
       recenti.set(commento.id, { commento, fino: Date.now() + 120000 });
       unisciRecenti();
       disegna();
-      if (ancoraAperta(mia)) $("d-voce").close();
+      // Vale anche per la stessa voce riaperta durante l'invio: si vede la conferma e non si scrive due volte.
+      if ($("d-voce").open && vista.v.numero === numero) $("d-voce").close();
       const issue = (mia.v.pr && (mia.letto?.voce.chiude || mia.v.chiude)[0]) || numero;
       conferma(`Commento pubblicato. Il lavoro non è ripartito: scrivi /squadra ${issue} in Claude Code.${avvisoFinto}`);
     } catch (e) {
@@ -786,7 +784,7 @@
   $("avviso-chiudi").addEventListener("click", () => { $("avviso").hidden = true; });
   for (const b of document.querySelectorAll("[data-chiudi]")) b.addEventListener("click", () => b.closest("dialog").close());
   // Chi aggiorna a mano vuole vedere GitHub com'è ora, anche una proposta appena riaperta.
-  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); aggiorna(); });
+  $("aggiorna").addEventListener("click", () => { $("avviso").hidden = true; risolte.clear(); guastoDetto = false; aggiorna(); });
   if (esempio) {
     $("collega").hidden = true;
   } else {
